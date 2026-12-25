@@ -57,6 +57,13 @@ apply_mode() {
     if [ "$target" = "off" ]; then
         systemctl --user stop "$SERVICE_NAME" 2>/dev/null || true
         rm -f "$ACTIVE_LINK"
+        # Restore hardware CS4213 sink as default
+        if command -v pactl >/dev/null 2>&1; then
+            pactl set-default-sink alsa_output.pci-0000_00_1b.0.analog-stereo 2>/dev/null || true
+        elif command -v wpctl >/dev/null 2>&1; then
+            hw_id="$(wpctl status | awk '/Sinks:/,/Sources:/' | awk '/Built-in Audio Analog Stereo/ {gsub(/[^0-9]/,"",$1); if($1!="") {print $1; exit}}')"
+            [ -n "${hw_id:-}" ] && wpctl set-default "$hw_id" 2>/dev/null || true
+        fi
     else
         local cfg="$PRESET_DIR/${target}.conf"
         if [ ! -r "$cfg" ]; then
@@ -65,10 +72,13 @@ apply_mode() {
         fi
         ln -sf "$cfg" "$ACTIVE_LINK"
         systemctl --user restart "$SERVICE_NAME"
-        # Wait briefly for virtual sink registration, then set as default sink
-        sleep 0.25
+        # Wait briefly for PipeWire virtual sink registration, then select it via pactl or wpctl
+        sleep 0.35
         if command -v pactl >/dev/null 2>&1; then
             pactl set-default-sink dell5323_maxxaudio_sink 2>/dev/null || true
+        elif command -v wpctl >/dev/null 2>&1; then
+            sink_id="$(wpctl status | awk '/Sinks:/,/Sources:/' | awk '/Dell 5323 MaxxAudio/ {gsub(/[^0-9]/,"",$1); if($1!="") {print $1; exit}}')"
+            [ -n "${sink_id:-}" ] && wpctl set-default "$sink_id" 2>/dev/null || true
         fi
     fi
 
