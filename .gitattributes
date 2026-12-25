@@ -8,8 +8,11 @@
 *.quirks text eol=lf
 *.rules text eol=lf
 *.service text eol=lf
+*.hwdb text eol=lf
+*.patch text eol=lf
 Makefile text eol=lf
 dell5323-audio-mode text eol=lf
+dell5323-run-button3 text eol=lf
 
 # Keep Windows PowerShell scripts CRLF-friendly
 *.ps1 text eol=crlf
