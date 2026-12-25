@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # dell5323-run-button3 — Ultra-low-latency runner for Dedicated Physical Button 3
 # Pure bash (zero Python startup lag on i3-3217U) bound to KEY_PROG3 / XF86Launch3.
+# Triggers the instant floating Icon OSD (dell5323-osd) matching the configured
+# Instant Launch action, with 650 ms CloseNotification fallback if OSD isn't running.
 set -euo pipefail
 
 USER_CONFIG_PATH="${XDG_CONFIG_HOME:-$HOME/.config}/dell5323-buttons.conf"
 SYSTEM_CONFIG_PATH="/etc/dell5323-buttons.conf"
-LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/dell5323-button3.lock"
-STAMP_FILE="${XDG_RUNTIME_DIR:-/tmp}/dell5323-button3.stamp"
-NID_FILE="${XDG_RUNTIME_DIR:-/tmp}/dell5323-button3.nid"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+LOCK_FILE="$RUNTIME_DIR/dell5323-button3.lock"
+STAMP_FILE="$RUNTIME_DIR/dell5323-button3.stamp"
+NID_FILE="$RUNTIME_DIR/dell5323-button3.nid"
+OSD_FIFO="$RUNTIME_DIR/dell5323-osd.fifo"
+OSD_PID_FILE="$RUNTIME_DIR/dell5323-osd.pid"
 
 # Defensive non-blocking lock + 200 ms cooldown so a stuck/repeating key can NEVER fork-bomb
 exec 8>"$LOCK_FILE"
@@ -23,33 +28,30 @@ if [ "$now_ms" != "0" ] && [ -r "$STAMP_FILE" ]; then
 fi
 [ "$now_ms" != "0" ] && printf '%s\n' "$now_ms" > "$STAMP_FILE"
 
-# Ultra-snappy 650 ms notification: replaces previous popup in-place (-r) and
-# explicitly calls org.freedesktop.Notifications.CloseNotification after 650 ms
-# because GNOME Shell ignores notify-send -t timeouts (defaulting to ~4 seconds).
-notify_sync() {
-    local title="$1" body="$2" icon="${3:-preferences-system}"
+# Instant (<1 ms) floating Icon OSD popup via dell5323-osd FIFO; falls back to
+# 650 ms auto-closing notification only if dell5323-osd is not running.
+show_feedback() {
+    local icon="$1" label="$2" title="${3:-Instant Launch}"
+
+    if [ -p "$OSD_FIFO" ] && [ -r "$OSD_PID_FILE" ]; then
+        local opid=""
+        read -r opid < "$OSD_PID_FILE" || true
+        if [[ "$opid" =~ ^[0-9]+$ ]] && kill -0 "$opid" 2>/dev/null; then
+            printf '%s|%s|650\n' "$icon" "$label" > "$OSD_FIFO" 2>/dev/null && return 0
+        fi
+    fi
+
+    # Fallback: 650 ms auto-closing notification
     local prev_id="" nid=""
     [ -r "$NID_FILE" ] && read -r prev_id < "$NID_FILE" || true
-
     if command -v notify-send >/dev/null 2>&1; then
         local replace_args=()
         [[ "$prev_id" =~ ^[0-9]+$ ]] && replace_args=(-r "$prev_id")
         nid="$(timeout 1 notify-send -p "${replace_args[@]}" \
             -a "Dell 5323 Buttons" -i "$icon" \
             -t 650 -h boolean:transient:true \
-            "$title" "$body" 2>/dev/null || true)"
-    elif command -v gdbus >/dev/null 2>&1; then
-        local rep="${prev_id:-0}"
-        [[ "$rep" =~ ^[0-9]+$ ]] || rep="0"
-        nid="$(timeout 1 gdbus call --session \
-            --dest org.freedesktop.Notifications \
-            --object-path /org/freedesktop/Notifications \
-            --method org.freedesktop.Notifications.Notify \
-            "Dell 5323 Buttons" "$rep" "$icon" "$title" "$body" \
-            "[]" "{'transient': <true>}" \
-            650 2>/dev/null | grep -oE '[0-9]+' | head -n 1 || true)"
+            "$title" "$label" 2>/dev/null || true)"
     fi
-
     if [[ "$nid" =~ ^[0-9]+$ ]]; then
         printf '%s\n' "$nid" > "$NID_FILE"
         (
@@ -91,16 +93,16 @@ toggle_mic_mute() {
     if command -v wpctl >/dev/null 2>&1; then
         timeout 1 wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle >/dev/null 2>&1 || true
         if timeout 1 wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | grep -q "MUTED"; then
-            notify_sync "Microphone" "Muted" "microphone-sensitivity-muted"
+            show_feedback "microphone-sensitivity-muted-symbolic" "Mic Muted" "Microphone"
         else
-            notify_sync "Microphone" "Unmuted" "microphone-sensitivity-high"
+            show_feedback "microphone-sensitivity-high-symbolic" "Mic Live" "Microphone"
         fi
     elif command -v pactl >/dev/null 2>&1; then
         timeout 1 pactl set-source-mute @DEFAULT_SOURCE@ toggle >/dev/null 2>&1 || true
         if timeout 1 pactl get-source-mute @DEFAULT_SOURCE@ 2>/dev/null | grep -qi "yes"; then
-            notify_sync "Microphone" "Muted" "microphone-sensitivity-muted"
+            show_feedback "microphone-sensitivity-muted-symbolic" "Mic Muted" "Microphone"
         else
-            notify_sync "Microphone" "Unmuted" "microphone-sensitivity-high"
+            show_feedback "microphone-sensitivity-high-symbolic" "Mic Live" "Microphone"
         fi
     fi
 }
@@ -109,9 +111,9 @@ toggle_speaker_mute() {
     if command -v wpctl >/dev/null 2>&1; then
         timeout 1 wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle >/dev/null 2>&1 || true
         if timeout 1 wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | grep -q "MUTED"; then
-            notify_sync "Audio Output" "Muted" "audio-volume-muted"
+            show_feedback "audio-volume-muted-symbolic" "Audio Muted" "Audio Output"
         else
-            notify_sync "Audio Output" "Unmuted" "audio-volume-high"
+            show_feedback "audio-volume-high-symbolic" "Audio Live" "Audio Output"
         fi
     elif command -v pactl >/dev/null 2>&1; then
         timeout 1 pactl set-sink-mute @DEFAULT_SINK@ toggle >/dev/null 2>&1 || true
@@ -133,13 +135,15 @@ case "${action,,}" in
         if command -v dell5323-audio-mode >/dev/null 2>&1; then
             dell5323-audio-mode cycle </dev/null >/dev/null 2>&1 8>&- &
         else
-            notify_sync "Dell MaxxAudio" "Install Project B (dell5323-audio-mode) first."
+            show_feedback "audio-speakers-symbolic" "Install MaxxAudio" "Dell MaxxAudio"
         fi
         ;;
     open-button3-config)
+        show_feedback "preferences-system-symbolic" "Instant Launch" "Instant Launch"
         command -v dell5323-button-config >/dev/null 2>&1 && dell5323-button-config </dev/null >/dev/null 2>&1 8>&- &
         ;;
     open-settings)
+        show_feedback "preferences-system-symbolic" "Settings" "Instant Launch"
         for cmd in gnome-control-center systemsettings xfce4-settings-manager; do
             if command -v "$cmd" >/dev/null 2>&1; then
                 "$cmd" </dev/null >/dev/null 2>&1 8>&- &
@@ -147,7 +151,21 @@ case "${action,,}" in
             fi
         done
         ;;
+    gnome-calculator)
+        show_feedback "accessories-calculator-symbolic" "Calculator" "Instant Launch"
+        gnome-calculator </dev/null >/dev/null 2>&1 8>&- &
+        ;;
+    x-terminal-emulator)
+        show_feedback "utilities-terminal-symbolic" "Terminal" "Instant Launch"
+        x-terminal-emulator </dev/null >/dev/null 2>&1 8>&- &
+        ;;
+    xdg-open\ *)
+        show_feedback "web-browser-symbolic" "Browser" "Instant Launch"
+        bash -c "$action" </dev/null >/dev/null 2>&1 8>&- &
+        ;;
     *)
+        cmd_label="$(basename -- "${action%% *}")"
+        show_feedback "system-run-symbolic" "$cmd_label" "Instant Launch"
         bash -c "$action" </dev/null >/dev/null 2>&1 8>&- &
         ;;
 esac

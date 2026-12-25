@@ -62,6 +62,20 @@ def save_button3_action(action: str) -> None:
 
 
 def notify_saved(action: str) -> None:
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+    fifo = os.path.join(runtime_dir, "dell5323-osd.fifo")
+    pid_file = os.path.join(runtime_dir, "dell5323-osd.pid")
+    if os.path.exists(fifo) and os.path.isfile(pid_file):
+        try:
+            with open(pid_file, "r", encoding="utf-8") as pf:
+                pid = int(pf.read().strip())
+            os.kill(pid, 0)
+            with open(fifo, "w", encoding="utf-8") as ff:
+                ff.write(f"emblem-ok-symbolic|Saved: {action}|900\n")
+            return
+        except (OSError, ValueError):
+            pass
+
     if shutil.which("notify-send"):
         try:
             subprocess.run(

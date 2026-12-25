@@ -51,9 +51,9 @@ sudo bash uninstall-all.sh
 | Subproject | Directory | Implementation | Status |
 | :--- | :--- | :--- | :--- |
 | Phase 0 Recon Toolkit | [`windows-tools/`](windows-tools/) | Read-only Windows hardware & driver collection toolkit | Complete |
-| Project A: Alps Touchpad | [`alps-touchpad/`](alps-touchpad/) | `libinput` quirks (`79x42`, `8:5` light pressure/tap, internal DWT) + GNOME defaults | Active Testing |
-| Project B: Cirrus Logic + MaxxAudio 4 | [`maxxaudio/`](maxxaudio/) | CS4213 HDA `InitVerbs` early-patch + persistent 11-node PipeWire `filter-chain` updated live via `pw-cli` | Active Testing |
-| Project C: Dedicated Buttons | [`dedicated-buttons/`](dedicated-buttons/) | Zero-DKMS Secure-Boot-safe `hwdb` + `uaccess` + userspace daemon + GTK4/3 remapper | Verified Working |
+| Project A: Alps Touchpad | [`alps-touchpad/`](alps-touchpad/) | `libinput` quirks (`79x42`, `8:5` light pressure/tap, internal DWT) + GNOME defaults | Verified Working (On Par with Windows) |
+| Project B: Cirrus Logic + MaxxAudio 4 | [`maxxaudio/`](maxxaudio/) | CS4213 HDA `InitVerbs` early-patch + persistent 11-node PipeWire `filter-chain` updated live via `pw-cli` + top-bar icon | Verified Working (Perfect) |
+| Project C: Dedicated Buttons | [`dedicated-buttons/`](dedicated-buttons/) | Zero-DKMS Secure-Boot-safe `!prog3` `hwdb` + `uaccess` + daemon + GTK3/4 remapper + Instant Launch floating icon OSD | Verified Working |
 
 ## Repository Layout
 

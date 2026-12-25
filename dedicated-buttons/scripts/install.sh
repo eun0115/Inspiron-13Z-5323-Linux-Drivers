@@ -31,14 +31,16 @@ if [ -r /sys/devices/platform/i8042/serio0/force_release ]; then
     echo "[OK] atkbd force_release list: $(cat /sys/devices/platform/i8042/serio0/force_release)"
 fi
 
-echo "=== 3. Installing config, Button 1 GUI, Button 3 runner, daemon, and systemd user unit ==="
+echo "=== 3. Installing config, Button 1 GUI, Button 3 runner, Instant Launch OSD, daemon, and user units ==="
 if [ ! -f /etc/dell5323-buttons.conf ]; then
     install -D -m 0644 "$PROJ_DIR/configs/dell5323-buttons.conf" /etc/dell5323-buttons.conf
 fi
 install -D -m 0755 "$PROJ_DIR/src/dell5323-buttons-daemon.py" /usr/local/bin/dell5323-buttons-daemon
 install -D -m 0755 "$PROJ_DIR/src/dell5323-button-config.py" /usr/local/bin/dell5323-button-config
 install -D -m 0755 "$PROJ_DIR/src/dell5323-run-button3" /usr/local/bin/dell5323-run-button3
+install -D -m 0755 "$PROJ_DIR/src/dell5323-osd.py" /usr/local/bin/dell5323-osd
 install -D -m 0644 "$PROJ_DIR/configs/dell5323-buttons.service" /etc/systemd/user/dell5323-buttons.service
+install -D -m 0644 "$PROJ_DIR/configs/dell5323-osd.service" /etc/systemd/user/dell5323-osd.service
 
 # Ensure desktop user can read kernel journal for Button 2 (0xe02a) without root
 if [ -n "${SUDO_USER:-}" ]; then
@@ -54,10 +56,10 @@ if [ -n "${SUDO_USER:-}" ]; then
             systemctl --user daemon-reload || true
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
-            systemctl --user enable dell5323-buttons.service || true
+            systemctl --user enable dell5323-buttons.service dell5323-osd.service || true
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
-            systemctl --user restart dell5323-buttons.service || true
+            systemctl --user restart dell5323-buttons.service dell5323-osd.service || true
 
         # Bind Button 3 (XF86Launch3 / KEY_PROG3) cleanly in GNOME custom keybindings
         if command -v gsettings >/dev/null 2>&1; then
