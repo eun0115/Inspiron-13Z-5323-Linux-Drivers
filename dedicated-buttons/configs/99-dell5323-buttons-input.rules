@@ -1,0 +1,5 @@
+# Grant the active logged-in desktop session read access (uaccess) ONLY to the
+# Dell Inspiron 13z 5323 Quickstart and Dell WMI hotkey devices (never the main keyboard).
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Quickstart Button 1", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Quickstart Button 2", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Dell WMI hotkeys", TAG+="uaccess"

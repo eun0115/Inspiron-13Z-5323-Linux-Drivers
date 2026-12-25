@@ -1,0 +1,38 @@
+From: Dell Inspiron 13z 5323 Linux Hardware Restoration Project <gpestacio5@gmail.com>
+Subject: [PATCH] platform/x86: dell-wmi: support Inspiron 13z 5323 dedicated buttons
+
+On the Dell Inspiron 13z 5323 (BIOS A18, DSDT DELL__/IVB-CPT):
+  - Pressing the dedicated MaxxAudio button triggers EC _QAA/_QBE which emit
+    Dell WMI type 0x0000 event 0xe02a (press) followed immediately by 0xe02b
+    (release).
+  - Pressing the dedicated QuickSet Settings button triggers EC _Q70 which
+    notifies ACPI PNP0C32 (handled by quickstart) and also emits Dell WMI
+    type 0x0000 event 0xe0f0 (with subcode 0x0001).
+
+Add keymap entries in dell_wmi_keymap_type_0000 so 0xe02a reports KEY_PROG2
+and 0xe02b / 0xe0f0 are cleanly ignored without spamming dmesg.
+
+Signed-off-by: eun0115 <gpestacio5@gmail.com>
+---
+ drivers/platform/x86/dell/dell-wmi-base.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/drivers/platform/x86/dell/dell-wmi-base.c b/drivers/platform/x86/dell/dell-wmi-base.c
+index 000000000000..111111111111 100644
+--- a/drivers/platform/x86/dell/dell-wmi-base.c
++++ b/drivers/platform/x86/dell/dell-wmi-base.c
+@@ -250,6 +250,12 @@ static const struct key_entry dell_wmi_keymap_type_0000[] = {
+ 	/* Dell Instant Launch key */
+ 	{ KE_KEY,    0xe025, { KEY_PROG4 } },
+ 
++	/* Dell Inspiron 13z 5323 MaxxAudio button (press=0xe02a, release=0xe02b) */
++	{ KE_KEY,    0xe02a, { KEY_PROG2 } },
++	{ KE_IGNORE, 0xe02b },
++	/* Duplicate WMI notify emitted alongside ACPI PNP0C32 (quickstart) */
++	{ KE_IGNORE, 0xe0f0 },
++
+ 	/* Audio panel key */
+ 	{ KE_IGNORE, 0xe026 },
+ 
+-- 
+2.45.0
