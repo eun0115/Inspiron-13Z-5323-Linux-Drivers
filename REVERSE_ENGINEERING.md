@@ -1,64 +1,127 @@
 # Reverse Engineering Log — Dell Inspiron 13z 5323
 
 All findings in this document are strictly classified as:
-- **[CONFIRMED]** — Directly verified from original files, live hardware dumps, or disassembly.
-- **[STRONGLY SUPPORTED]** — Strongly indicated by multiple artifacts, awaiting live target confirmation.
-- **[HYPOTHESIS]** — Unverified hypothesis requiring testing or deeper analysis.
+- **[CONFIRMED]** — Directly verified from original files, live hardware dumps, or AML/binary inspection.
+- **[STRONGLY SUPPORTED]** — Strongly indicated by multiple artifacts, awaiting live Linux target validation.
+- **[HYPOTHESIS]** — Unverified hypothesis requiring testing or disassembly.
 - **[UNKNOWN]** — Not yet investigated or inaccessible.
 
 ---
 
-## 1. Supplied Original Dell Driver Packages (Initial Inventory)
-
-The following extracted Dell Update Packages were supplied on the development workstation under `C:\ProgramData\Dell\drivers\`:
+## 1. Supplied Original Dell Driver Packages & Live Bindings
 
 ### 1.1 Dell Alps Touchpad Driver (`C:\ProgramData\Dell\drivers\Alps`)
-- **[CONFIRMED]** Dell Package ID: `FGG85X02-00` (`Input_Driver_FGG85_WN_8.1200.101.214_A02.EXE`)
-- **[CONFIRMED]** Vendor Version: `8.1200.101.214`, Dell Version: `A02`, Release Date: January 30, 2013
-- **[CONFIRMED]** Key components observed:
-  - Kernel driver: `Vi64\Apfiltr.sys` (447,864 bytes), `Vi32\Apfiltr.sys` (373,112 bytes)
-  - INF & catalog: `Vi64\Apfiltr.inf`, `Vi64\apfiltr.cat` (plus `Vi32\` equivalents)
-  - Userspace daemon / libraries / UI: `Apoint.exe`, `Apoint.dll`, `ApMsgFwd.exe`, `ApntEx.exe`, `ApMouCpl.dll`, `Vxdif.dll`, `DellTouchpad.exe`, `DellTPad.exe`, `hidfind.exe`
-- **[UNKNOWN]** Exact hardware ID matched on the physical Dell Inspiron 13z 5323 (pending Phase 0 live dump).
+- **[CONFIRMED]** Dell Package ID: `FGG85X02-00` (`Input_Driver_FGG85_WN_8.1200.101.214_A02.EXE`), Vendor Version `8.1200.101.214`, Dell Version `A02` (`2013-01-30`).
+- **[CONFIRMED]** Live binding on Dell Inspiron 13z 5323: `oem17.inf` (`Apfiltr.inf`), INF section **`MouFilter_Inst_W8_Dell_M13_05.ntamd64`**, matching **`ACPI\DLL055B`** (`\_SB.PCI0.LPCB.PS2M`), upper filter `ApfiltrService` (`Apfiltr.sys`) over `i8042prt`.
 
 ### 1.2 Cirrus Logic Audio + Waves MaxxAudio (`C:\ProgramData\Dell\drivers\MaxxAudio`)
-- **[CONFIRMED]** Dell Package ID: `G94F5X01-00` (`Audio_Driver_G94F5_WN_6.24.11.0_A03.EXE`)
-- **[CONFIRMED]** Vendor Version: `6.24.11.0`, Dell Version: `A03`, Release Date: January 30, 2013
-- **[CONFIRMED]** Key components observed:
-  - Kernel filter drivers: `Drivers\CSLFDX64.sys` (lower filter?), `Drivers\CSUFDX64.sys` (upper filter?) + x86 equivalents
-  - INF & catalogs: `Drivers\CL_Audio.inf` (2.56 MB), `Drivers\cs420x64.cat`, `Drivers\cs420x86.cat`
-  - Audio Processing Objects (APOs): `ChainAPO64.dll`, `CirrusAPO_x64.dll`, `CRAPO64.dll`, `FFMicAPO64.dll`, `MaxxAudioAPO30x64.dll`, `MaxxAudioAPO4064.dll`, `MaxxAudioAPOShell64.dll`, `MaxxVoiceAPO64.dll`, `AECL*` modules & `AECLSr64.exe`
-  - MaxxAudio/MaxxVoice preset files (`.mps`): `5354_MA3.mps`, `55_MA3.mps`, `5657_MVP_*.mps`, `58_MVP_*.mps`, `5B_MA4.mps`, `5C_MVP_*.mps`, `MA3_SKDY.mps`, `MA4_SKDY.mps`, `MVP_SKDY.mps`
-  - Installers: `Drivers\Cirrus Logic Audio x64.msi`, `GUI\Setup_x64.msi` (+ x86 equivalents)
-- **[UNKNOWN]** Exact HDA codec ID, Subsystem ID, active `.mps` preset, and Windows Audio Endpoint APO chain on the physical Dell Inspiron 13z 5323 (pending Phase 0 live dump).
+- **[CONFIRMED]** Supplied Dell Package ID: `G94F5X01-00` (`Audio_Driver_G94F5_WN_6.24.11.0_A03.EXE`), Vendor Version `6.24.11.0`, Dell Version `A03` (`2013-01-30`).
+- **[CONFIRMED]** Live binding on Dell Inspiron 13z 5323: `oem9.inf` (`cl_audio.inf` version `6.24.14.1`, `2012-08-05` — newer build of same Cirrus `cs420x` driver; `6.24.11.0` is also present as `oem15.inf`), INF section **`HDAudio.Cirrus_CONF_1028055B_4213.NTamd64`**, matching **`HDAUDIO\FUNC_01&VEN_1013&DEV_4213&SUBSYS_1028055B&REV_1001`**, lower filter `CirrusLFD` (`CSLFDx64.sys`) under `HdAudAddService`.
 
 ### 1.3 Dell QuickSet (`C:\ProgramData\Dell\drivers\Quickset`)
-- **[CONFIRMED]** Dell Package ID: `MJ4NJX00-00` (`Application_MJ4NJ_WN_11.1.37_A06.EXE`)
-- **[CONFIRMED]** Vendor Version: `11.1.37`, Dell Version: `A06`, Release Date: January 25, 2013
-- **[CONFIRMED]** Key components observed:
-  - `Quickset64.msi` (6,152,704 bytes), `QuickSet32.msi` (5,461,504 bytes), `Setup.exe`
-- **[HYPOTHESIS]** Dell QuickSet likely handles WMI/ACPI events or OSD/launch actions for one or more of the three dedicated physical buttons (to be verified via Phase 0 dump + MSI extraction & disassembly).
+- **[CONFIRMED]** Dell Package ID: `MJ4NJX00-00` (`Application_MJ4NJ_WN_11.1.37_A06.EXE`), Vendor Version `11.1.37`, Dell Version `A06` (`2013-01-25`).
+- **[CONFIRMED]** Installed and running live on Dell Inspiron 13z 5323: `C:\Program Files\Dell\QuickSet\quickset.exe` (`11.1.37.2`), accompanied by `UserBtn.exe` ("Dell Instant Launch"), `MobilityCenter.exe`, `dadkeyb.dll`, `BacklitKB.exe`, `battery.exe`, `WiFiLocator.exe`.
 
 ---
 
-## 2. Detailed Component Analysis
+## 2. Project A — Alps Touchpad Reverse Engineering (`ACPI\DLL055B`)
 
-*(Populated after Phase 0 live Windows reconnaissance dump is received so analysis is anchored to confirmed hardware IDs and active registry/ACPI bindings.)*
-
-### 2.1 Alps Touchpad Analysis
-- Pending Phase 0 hardware ID & registry binding confirmation.
-
-### 2.2 Cirrus Logic + MaxxAudio Analysis
-- Pending Phase 0 HDA codec ID, subsystem ID, and `MMDevices` registry confirmation.
-
-### 2.3 Dedicated Physical Buttons & ACPI/WMI Analysis
-- Pending Phase 0 ACPI table dump (`DSDT`/`SSDT`), WMI enumeration, and live button behavior observations.
+### 2.1 Confirmed Architecture & Hardware Parameters
+- **[CONFIRMED]** Bus protocol is **PS/2 (`i8042`)**, NOT I2C-HID and NOT USB-HID (`\_SB.PCI0.LPCB.PS2M`, `Service = i8042prt`, `CompatibleID = *PNP0F13`).
+- **[CONFIRMED]** In `DSDT`, `PS2M` dynamically assigns `_HID = "DLL055B"` when `BRID == 0` (offset `0x5741`).
+- **[CONFIRMED]** Exact geometry and sensitivity from `09-HKLM-Class-Mouse-Touchpad.reg` & `12-HKLM-SOFTWARE-Alps.reg`:
+  - `XResolution = 0x460` (`1120`), `YResolution = 0x220` (`544`)
+  - `ActiveAreaLength = 0x002A004F` → **42 mm × 79 mm**
+  - `PinnacleAG_PacketSize = 9`, `MT_CirqueLogicEnable = 1`, `EnableRawMode = 1`, `EnableJumpFilter = 1`
+  - Registry contains both `APF\AGP` (Alps GlidePoint / Pinnacle AG) and `APF\DOL` (Alps Dolphin) tuning profiles, plus `Target_ID = 0x00500273` and `EmulateDeviceID = 0x000A0273` (pointing to Alps Pinnacle/Dolphin v3/v5 PS/2 packet generation).
+  - Touchpad On/Off hotkey & KBC LED control: `OnOffHotkeyInfo = 0x0001E01E`, `TouchPadLEDOnOffReqToKBC = 0x21970102`.
+- **[CONFIRMED]** Windows feature set enabled for `DLL055B`:
+  - Tap-to-click (`Tapping=1`, `TapSettings=9`), 2-finger tap (`Enable2Tap=1`), 2-finger pan/scroll (`EnablePan=1`, `InvertScrollFlag=3`), 2-finger pinch zoom (`EnablePinch=1`), 2-finger twist (`TwistSupport=1`), 2-finger flick (`Enable2Flick=3`), 3-finger flick & 3-finger press (`MT_3Flick_enable=3`, `MT_3Press_enable=1`), inertial scroll & drag (`SupportInertialScroll=1`, `EnableInertialMovement=1`), palm check (`MT_PalmCheck=3`), typing disable (`TapTyping=1`, delays `200/350/500/1500/2500 ms`), and edge-action zones.
+- **[STRONGLY SUPPORTED]** In Linux `drivers/input/mouse/alps.c`, Alps PS/2 v3 Pinnacle / v5 Dolphin controllers are already detected via E7/EC PS/2 commands (`73 02 64` / `73 03 0a` / `73 03 50`), **but** Linux `libinput` + `psmouse` behavior frequently degrades on Dell Inspiron 5323 due to:
+  1. Missing physical size/pressure/hysteresis/palm quirks (`libinput` `local-overrides.quirks` for `42×79 mm` / `DLL055B` pressure thresholds).
+  2. Possible semi-MT vs full-MT packet limitations in `alps.c` (requires confirming the exact E7/EC hardware signature and `alps_proto_version` on the physical laptop under Linux).
+  3. KBC LED/toggle sync (`Fn+F3` / `0xE01E` / KBC command `0x97`).
+- **[UNKNOWN]** Exact PS/2 E7 and EC identification bytes returned by the physical `DLL055B` controller (will be captured immediately on first Linux boot/live probe).
 
 ---
 
-## 3. Open Questions
+## 3. Project B — Cirrus Logic CS4213 & Waves MaxxAudio Reverse Engineering
 
-1. What is the exact PNP/Hardware ID and bus of the Alps touchpad on the Dell Inspiron 13z 5323?
-2. What is the exact HDA Vendor/Device/Subsystem ID of the Cirrus Logic codec, and which `.mps` tuning file(s) are bound to it in Windows?
-3. What exact actions do each of the three dedicated physical buttons perform in Windows, and what events (ACPI/WMI/EC/keyboard scan codes) do they emit?
-4. Are there additional Dell chipset/ACPI/system drivers installed on the Dell beyond `Alps`, `MaxxAudio`, and `Quickset`?
+### 3.1 Confirmed Hardware vs. Software Split
+- **[CONFIRMED]** The **Cirrus Logic CS4213** (`VEN_1013&DEV_4213&SUBSYS_1028055B&REV_1001`) is a standard Intel HDA codec — **it does NOT contain an onboard Waves MaxxAudio hardware DSP**.
+- **[CONFIRMED]** All Waves MaxxAudio 4 audio enhancements execute in **Windows userspace** via COM Audio Processing Objects (APOs) registered in `11-HKLM-MMDevices-Audio-APO.reg`:
+  - **Speakers (`{5d463171-4376-4aef-98d9-ba6a32c16761}`):** SFX `{62DC1A93-AE24-464C-A43E-452F824C4250}`, MFX `{2DB9FE54-5E84-11DF-9B2D-001CC086FC44}` ("Cirrus Logic Audio Effects"), backed by `MaxxAudioAPOShell64.dll` / `MaxxAudioAPO4064.dll` / `ChainAPO64.dll` / `CirrusAPO_x64.dll` and controlled by `CirrusAudioPanel_Dell.exe` (`1.1.18.0`).
+  - **Internal Mic (`{3c0748db-a2c5-4374-927a-c92a6d04fa16}`):** SFX `{2DB9FE55-5E84-11DF-9B2D-001CC086FC44}`, MFX `{637C490D-EEE3-4C0A-973F-371958802DA2}`, backed by `AECLSr64.exe` (Andrea/Cirrus Logic mic noise-reduction & AEC filters).
+- **[CONFIRMED]** Kernel-level hardware initialization is handled by `CSLFDx64.sys` (`CirrusLFD` lower filter) using registry parameters under `HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e96c-...}\0000\cs420x`:
+  - **InitVerbs (decoded 32-bit HDA verbs):**
+    1. `0x00170500` — NID `0x01`, `SET_POWER_STATE` → `D0`
+    2. `0x00970301` — NID `0x09` (Vendor Widget), `SET_PROC_STATE` → `0x01` (enable coef access)
+    3. `0x00950001` — NID `0x09`, `SET_COEF_INDEX` → `0x0001`
+    4. `0x00940400` — NID `0x09`, `SET_PROC_COEF` → `0x0400`
+    5. `0x00950005` — NID `0x09`, `SET_COEF_INDEX` → `0x0005`
+    6. `0x00940200` — NID `0x09`, `SET_PROC_COEF` → `0x0200`
+  - **ExitVerbs:** `0x00170500`, `0x00970301`, `0x00950001`, `0x00940C00`, `0x00950005`, `0x00940E00`, `0x00471C1F`, `0x00671C30`, `0x00871C3E`.
+  - **Pin Config Overrides:** `n04PinConfigB0=0x20` (Headphone/LineOut), `n06PinConfigB0=0x30` (Ext Mic), `n08PinConfigB0=0x40`, `n08PinConfigB3=0x90` (Internal Mic), `n04IgnoreHpEnable=1`, `n02SlavePin=0x02`, `URSettlingTime=0x1F4` (500 ms jack-sense debounce).
+
+### 3.2 Confirmed Waves MaxxAudio 4 Preset (`5B_MA4.mps`) & Speaker EQ Extraction
+- **[CONFIRMED]** The active Waves MaxxAudio preset loaded into `HKLM\SOFTWARE\Waves Audio\MaxxAudio\Presets\Default\DefaultPreset` is **`5B_MA4.mps`** (exact size `188,383` bytes; `5B` = Dell Subsystem `055B`, `MA4` = MaxxAudio 4).
+- **[CONFIRMED]** Embedded mode presets inside `5B_MA4.mps` (`BPAM` container): `Movies`, `Music`, `Voice`, `Gaming`, `MaxxSense`, `PEQ Off`, `Master Off`, `MaxxVolume Off`, plus `Leveler Normal / Midnight / Off` variants.
+- **[CONFIRMED]** Active Dell Inspiron 13z 5323 speaker parametric EQ parameters decoded directly from IEEE-754 doubles in `17-HKLM-SOFTWARE-WavesAudio.reg` (`MaxxAudio\General`, `ActiveSoundMode = 4`):
+
+| Filter Slot | Type / Enable | Center Freq (Hz) | Gain (dB) | Q Factor | Notes |
+| :---: | :--- | :---: | :---: | :---: | :--- |
+| Band 0 (`P40–P44`) | High-Pass (enabled) | `224.0` | `0.0` | `0.40` | Protects micro-speakers from sub-bass excursion |
+| Band 1 (`P50–P54`) | Peaking (enabled) | `294.0` | `-3.0` | `5.98` | Notch resonance dip |
+| Band 2 (`P60–P64`) | Peaking (enabled) | `198.0` | `-2.5` | `6.00` | Low-mid resonance control |
+| Band 3 (`P70–P74`) | Disabled (`P74=0`) | `492.0` | `+18.0` | `5.97` | Bypassed in active mode |
+| Band 4 (`P80–P84`) | Peaking (enabled) | `1885.0` | `-2.4` | `2.67` | Upper-midrange smoothing |
+| Band 5 (`P90–P94`) | Disabled (`P94=0`) | `909.0` | `-1.0` | `6.00` | Bypassed in active mode |
+| Band 6 (`P100–P104`) | Peaking (enabled) | `2591.0` | `-6.7` | `6.00` | Chassis harshness notch |
+| Band 7 (`P110–P114`) | Peaking (enabled) | `4027.0` | `-3.0` | `6.00` | Presence peak taming |
+| Band 8 (`P120–P124`) | Peaking (enabled) | `8057.0` | `-5.3` | `6.00` | Sibilance / tweeter peak taming |
+| Band 9 (`P130–P134`) | Peaking (enabled) | `1323.0` | `-6.0` | `3.33` | Midrange cavity resonance cut |
+
+- **[STRONGLY SUPPORTED]** Additional decoded parameters in `P150–P298` correspond to MaxxBass psychoacoustic low-frequency synthesis (`P151=58`, `P152=50`, `P167=88 Hz`, `P168=1510 Hz`), MaxxTreble/MaxxDialog, and multiband dynamics/limiter (`P191–P298`, crossover bands at `208`, `294`, `429`, `909`, `964`, `3773 Hz`).
+- **[CONFIRMED]** Because all MaxxAudio processing runs in software over standard PCM audio, we can reproduce the CS4213 hardware init via Linux ALSA HDA (`snd-hda-codec-cirrus` / `hda-verb` firmware patch) and reproduce the speaker correction EQ, preset switching (`Movies` / `Music` / `Voice` / `Gaming` / `Off`), bass enhancement, and dynamics natively via **PipeWire `filter-chain` (LADSPA/LV2) / EasyEffects** — with zero Windows dependencies. *(Note: proprietary Waves MaxxBass harmonic synthesis algorithms cannot be replicated bit-identically without proprietary code, so we will approximate them using open-source psychoacoustic bass/EQ/dynamics plugins and clearly benchmark the result on the physical Dell speakers.)*
+
+---
+
+## 4. Project C — Three Dedicated Physical Buttons & DSDT EC/WMI Reverse Engineering
+
+### 4.1 Confirmed ACPI & EC-to-WMI Architecture (`DSDT_DELL___IVB-CPT_00000000.aml`)
+- **[CONFIRMED]** The Dell Inspiron 13z 5323 DSDT defines **two `PNP0C32` Direct Application Launch Button devices** under `\_SB.PCI0.LPCB`:
+  - `\_SB.PCI0.LPCB.MBT1` (`_HID = PNP0C32`, `_UID = 1`, `GHID` returns `0x01`)
+  - `\_SB.PCI0.LPCB.MBT_` (`_HID = PNP0C32`, `GHID` returns `0x02`)
+- **[CONFIRMED]** The DSDT defines Dell's standard WMI device **`\_SB.AMW0`** (`_HID = PNP0C14`) with event GUID **`{9DBB5994-A997-11DA-B012-B622A1EF5492}`** (`Notify 0xD0`).
+- **[CONFIRMED]** Complete EC `_Qxx` → ACPI/WMI event mapping decoded directly from `DSDT` AML bytecode:
+
+| EC Query | ACPI / WMI Notifications Fired | `AMW0` Event Buffer (`INF0`..`INF4`) | Known / Probable Meaning |
+| :--- | :--- | :--- | :--- |
+| **`_Q70`** | `Notify(MBT1, 0x80)` + `Notify(AMW0, 0xD0)` | `len=4, Type=0x0000, Code=0xE0F0, Sub=0x0001` | **Dedicated Physical Button (Direct Launch #1)** (`PNP0C32` + WMI `0xE0F0/1`) |
+| **`_QAF`** | `Notify(MBT_, 0x80)` + `Notify(AMW0, 0xD0)` | `len=4, Type=0x0000, Code=0xE0F0, Sub=0x0002` | **Dedicated Physical Button (Direct Launch #2)** (`PNP0C32` + WMI `0xE0F0/2`) |
+| **`_QAD`** | `Notify(AMW0, 0xD0)` | `len=2, Type=0x0000, Code=0xE025` | **Dedicated Button / Dell Instant Launch** (`0xE025` — verify!) |
+| **`_QAE`** | `Notify(AMW0, 0xD0)` | `len=2, Type=0x0000, Code=0xE028` | Dell QuickSet / Audio / Mobility hotkey (`0xE028`) |
+| **`_QB1`** | `Notify(AMW0, 0xD0)` | `len=2, Type=0x0000, Code=0xE029` | Dell QuickSet / Audio / Instant Launch hotkey (`0xE029`) |
+| **`_QE1`** | `Notify(AMW0, 0xD0)` | `len=2, Type=0x0000, Code=0xE045` | NumLock / Mobility / QuickSet event (`0xE045`) |
+| **`_QAA` / `_QBE`** | `Notify(AMW0, 0xD0)` | `Code=0xE02A` / `0xE02B` | Media / Audio / Eject / Profile hotkey |
+| **`_QB4`** | `Notify(AMW0, 0xD0)` | `Code=0xE02C` | Dedicated hotkey (`0xE02C`) |
+| **`_QA7` / `_QD0` / `_QD1`** | `Notify(AMW0, 0xD0)` | `Code=0xE0F7` / `0xE0F8` / `0xE0F9` | Media / Dell QuickSet keys |
+| `_QA6` / `_QA8` / `_QA9` | `Notify(AMW0, 0xD0)` | `Code=0xE023` / `0xE02E` / `0xE030` | Volume / Media / Brightness WMI keys |
+| `_Q85` / `_Q86` / `_QE5` | `Notify(AMW0, 0xD0)` | `Code=0xE00E` | Battery / AC power WMI event |
+| `_Q8A` | `Notify(AMW0, 0xD0)` | `Code=0xE00C` | LCD / Display switch event |
+| `_Q8C` / `_Q9F` | `Notify(AMW0, 0xD0)` | `Code=0xE008` | Wireless / RFKill switch event |
+| `_QE3` | `Notify(AMW0, 0xD0)` | `Code=0xE00D` | Battery / System status WMI event |
+| `_QF3` | `Notify(AMW0, 0xD0)` | `Code=0xE007` | AC / Power adapter status |
+
+### 4.2 Why the Three Dedicated Buttons Fail or Are Incomplete Under Linux
+- **[STRONGLY SUPPORTED]** Two of the dedicated buttons (`_Q70` and `_QAF`) emit **`AMW0` WMI event `Type=0x0000, Code=0xE0F0` differentiated ONLY by `INF3` (`0x0001` vs `0x0002`)** AND simultaneously notify `PNP0C32` (`MBT1` and `MBT_`). Upstream Linux `dell-wmi` does **not** parse `0xE0F0` + `INF3` subcode (`0x0001`/`0x0002`), and `PNP0C32` requires the `quickstart` ACPI driver (not built/enabled on many Ubuntu kernels) or custom WMI event decoding!
+- **[STRONGLY SUPPORTED]** The third dedicated button emits a Dell WMI event (likely `0xE025`, `0xE028`, `0xE029`, or `0xE045` — to be confirmed by live button observation + `quickset.exe` / `UserBtn.exe` disassembly and Linux `dell-wmi` / `evtest` logging) which has no default userspace handler in Linux.
+
+---
+
+## 5. Open Questions Remaining Before Linux Implementation
+
+1. **Manual Windows Button Observations:** What does each of the three dedicated physical buttons (left, middle, right — icons and actions) do right now under Windows on the Dell Inspiron 13z 5323?
+2. **Alps PS/2 Hardware Signature:** Exact E7/EC bytes reported by `psmouse` (`alps.c`) on Linux boot (`dmesg | grep -i alps`).
+3. **CS4213 HDA Codec Pin Defaults:** Full `/proc/asound/card0/codec#0` dump on Linux boot to verify whether BIOS sets the exact pin defaults or if `CSLFDx64.sys` overrides are needed via ALSA `hdajackretask` / `patch=` firmware file.
+4. **Optional Missing Local Driver Copy:** In `collection-errors.log`, two file copies in `07-Original-Drivers` hit the Windows 260-char `MAX_PATH` limit because the toolkit was run inside a deep Downloads path. However, we already have `Alps`, `MaxxAudio` (`6.24.11.0`), and `Quickset` on the ASUS workstation, and all registry bindings + `DSDT` + `pnputil` lists were captured intact. *(Optional: if you want to also preserve `cl_audio.inf` `6.24.14.1` and `C:\Program Files\Cirrus Logic Audio Panel\` from the Dell before installing Ubuntu, copy them from a short path like `C:\D`.)*

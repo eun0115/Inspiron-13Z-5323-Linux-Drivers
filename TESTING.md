@@ -4,31 +4,28 @@
 
 | Environment | OS / Version | Kernel Version | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| Reference Baseline | Windows (Dell Inspiron 13z 5323) | N/A | Active (Phase 0) | Original factory/installed Windows reference |
-| Linux Target 1 | Ubuntu *(version TBD)* | `TBD` | Not Started | Do not install until Phase 0 dump is verified |
+| Reference Baseline | Windows 10 IoT Enterprise LTSC (`10.0.19044`, 64-bit) | N/A | Captured (`2026-12-25`) | Dump `Inspiron-13Z-5323-Hardware-Dump_20261225-085111` verified |
+| Linux Target 1 | Ubuntu *(version TBD)* | `TBD` | Pending final Windows button notes | Install only after Phase 0 manual button notes & optional 6.24.14.1 backup |
 
 ## 2. Phase 0 Windows Pre-Flight Checklist
 
-Before installing Ubuntu on the Dell Inspiron 13z 5323, confirm all of the following have been collected and verified via SHA-256 checksums:
+- [x] `Inspiron-13Z-5323-Hardware-Dump_20261225-085111` collected on Dell Inspiron 13z 5323 (all 5 scripts `OK`)
+- [x] `01-System-Information/` confirms `Dell Inc. Inspiron 5323`, Baseboard `0J4MPR A00`, BIOS `A18` (`2013-09-25`)
+- [x] `02-Alps-Touchpad/` confirms `ACPI\DLL055B` (`\_SB.PCI0.LPCB.PS2M`), `Apfiltr.sys` `8.1200.101.214`, `MouFilter_Inst_W8_Dell_M13_05.ntamd64`
+- [x] `03-Cirrus-Audio/` & `08-Registry-Exports/` confirm `CS4213` (`VEN_1013&DEV_4213&SUBSYS_1028055B&REV_1001`), `CSLFDx64.sys`, `InitVerbs`, and `5B_MA4.mps` MaxxAudio 4 DSP parameters
+- [x] `05-Dedicated-Buttons/` & `01-HKLM-HARDWARE-ACPI.reg` confirm `DSDT` (`41,052` B), `MBT1`/`MBT_` (`PNP0C32`), `AMW0` (`PNP0C14`), and 24 EC-to-WMI `_Qxx` handlers
+- [x] `08-Registry-Exports/` captured `MMDevices\Audio`, `Class\MEDIA`, `Class\Mouse`, `Waves Audio`, `Alps`, and driver Services
+- [ ] Manual observation of all 3 dedicated physical buttons in Windows (`MANUAL-BUTTON-OBSERVATIONS.txt` currently blank)
+- [ ] *(Optional)* Copy `C:\Windows\System32\DriverStore\FileRepository\cl_audio.inf_amd64_*` (`6.24.14.1`) from a short path to avoid Windows 260-char `MAX_PATH` truncation encountered during `Collect-Drivers.ps1`
 
-- [ ] `Inspiron-13Z-5323-Hardware-Dump.zip` generated on the Dell Inspiron 13z 5323
-- [ ] `01-System-Information/` confirms Dell Inspiron 13z 5323 and BIOS A18
-- [ ] `02-Alps-Touchpad/` captures exact touchpad hardware IDs and active driver properties
-- [ ] `03-Cirrus-Audio/` and `04-MaxxAudio/` capture exact HDA codec IDs, endpoints, and active MaxxAudio profiles
-- [ ] `05-Dedicated-Buttons/` plus manual button behavior notes cover all 3 dedicated physical buttons
-- [ ] `06-ACPI-WMI-EC/` includes exported ACPI tables (`DSDT`/`SSDT`) and WMI classes
-- [ ] `07-Original-Drivers/` includes `pnputil` driver export and preserved Dell driver packages
-- [ ] `08-Registry-Exports/` includes `MMDevices\Audio`, Alps, Cirrus, Waves, Dell, and Enum exports
-- [ ] `10-Checksums/SHA256SUMS.txt` verified intact after transfer to ASUS FX506HC
-
-## 3. Linux Validation Matrix (Future)
+## 3. Linux Validation Matrix (Planned)
 
 | Feature Area | Subproject | Baseline Ubuntu Behavior | Patched Behavior | Verified Kernel(s) |
 | :--- | :--- | :--- | :--- | :--- |
-| Multi-touch & gestures | Project A (`alps-touchpad`) | `TBD` | `TBD` | `TBD` |
-| Palm rejection & edge scroll | Project A (`alps-touchpad`) | `TBD` | `TBD` | `TBD` |
-| Cirrus Logic speakers/mic/jack | Project B (`maxxaudio`) | `TBD` | `TBD` | `TBD` |
-| MaxxAudio EQ / DSP profiles | Project B (`maxxaudio`) | `TBD` | `TBD` | `TBD` |
+| PS/2 E7/EC detection & multi-touch | Project A (`alps-touchpad`) | `TBD` | `TBD` | `TBD` |
+| Palm rejection, tapping, 2F/3F gestures | Project A (`alps-touchpad`) | `TBD` | `TBD` | `TBD` |
+| CS4213 speakers, mic & jack detection | Project B (`maxxaudio`) | `TBD` | `TBD` | `TBD` |
+| MaxxAudio 4 (`5B_MA4`) EQ & profile switching | Project B (`maxxaudio`) | `TBD` | `TBD` | `TBD` |
 | Dedicated Physical Button 1 | Project C (`dedicated-buttons`) | `TBD` | `TBD` | `TBD` |
 | Dedicated Physical Button 2 | Project C (`dedicated-buttons`) | `TBD` | `TBD` | `TBD` |
 | Dedicated Physical Button 3 | Project C (`dedicated-buttons`) | `TBD` | `TBD` | `TBD` |
