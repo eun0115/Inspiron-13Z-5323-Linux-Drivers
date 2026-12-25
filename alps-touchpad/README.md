@@ -1,10 +1,40 @@
-# Project A — Dell Alps Touchpad Linux Restoration
+# Project A — Dell Alps Touchpad (`ACPI\DLL055B`) Linux Restoration
 
-**Target Hardware:** Dell Inspiron 13z 5323 Alps Touchpad  
-**Reference Windows Package:** `Input_Driver_FGG85_WN_8.1200.101.214_A02.EXE` (`8.1200.101.214`, `A02`)  
-**Status:** Pending Phase 0 live Windows hardware dump from the Dell Inspiron 13z 5323.
+## Confirmed Hardware Profile (from Phase 0 Windows Dump)
 
-## Planned Structure
-- `src/` — Kernel module or userspace helper source (if required after hardware analysis)
-- `patches/` — Upstream-targeted Linux kernel / `psmouse` (`alps.c`) / `libinput` quirks or patches
-- `scripts/` — Build, DKMS, diagnostic capture, and safe install/rollback scripts
+- **Target:** Dell Inspiron 13z 5323 (`Dell Inc.` / `Inspiron 5323`)
+- **Bus / ACPI Node:** PS/2 (`i8042`), `\_SB.PCI0.LPCB.PS2M`, Hardware ID `ACPI\DLL055B` (`*PNP0F13`)
+- **Windows Reference Driver:** `Apfiltr.sys` `8.1200.101.214` (`A02`), INF section `MouFilter_Inst_W8_Dell_M13_05.ntamd64`
+- **Physical Active Area:** **79 mm × 42 mm** (`ActiveAreaLength = 0x002A004F`)
+- **Resolution:** `1120 × 544` (`0x460 × 0x220`)
+- **Alps Family Indicators:** `PAG1p4_Multi` (Pinnacle AG 1.4) / Dolphin profiles, `PinnacleAG_PacketSize = 9`
+
+## What This Package Provides
+
+1. **`configs/local-overrides.quirks`** — Upstream-compatible `libinput` DMI-scoped quirks setting the verified `79x42` mm physical dimensions, pressure thresholds, palm detection thresholds, and internal PS/2 keyboard pairing for reliable Disable-While-Typing (DWT).
+2. **`configs/99-dell5323-touchpad.conf`** — Optional Xorg `libinput` configuration (ignored under Wayland).
+3. **`scripts/probe-alps.sh`** — Read-only Linux probe capturing exact `psmouse`/`alps.c` E7/EC hardware signature, `libinput list-devices`, and active quirks.
+4. **`scripts/install.sh` & `scripts/uninstall.sh`** — Safe, DMI-guarded install and clean rollback.
+
+## Usage on Ubuntu (Dell Inspiron 13z 5323)
+
+### 1. Capture Baseline Hardware Probe First
+```bash
+sudo bash scripts/probe-alps.sh
+```
+Send the generated `alps-probe-*.txt` back to the ASUS FX506HC workstation so we can verify the exact Alps PS/2 protocol version (v3 Pinnacle vs v5 Dolphin) and determine whether any `drivers/input/mouse/alps.c` kernel patch is needed in `patches/`.
+
+### 2. Install & Validate
+```bash
+sudo bash scripts/install.sh
+```
+Log out and log back in, then test tap-to-click, 2-finger scrolling, palm rejection while typing, and 2-finger/3-finger gestures.
+
+### 3. Rollback
+```bash
+sudo bash scripts/uninstall.sh
+```
+
+## Minimum Kernel / Dependencies
+- Linux kernel `5.15+` (standard upstream `psmouse` with `CONFIG_MOUSE_PS2_ALPS=y`)
+- `libinput` `1.19+` (`libinput-tools` recommended for diagnostics)
