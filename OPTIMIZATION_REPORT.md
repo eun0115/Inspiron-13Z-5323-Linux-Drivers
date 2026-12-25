@@ -55,15 +55,9 @@ py -3 -u tests/run-audit-tests.py
 
 ---
 
-## 3. Unverified Functionality Requiring Physical Dell Inspiron 13z 5323 Validation
+## 3. Physical Hardware Validation Status (Dell Inspiron 13z 5323)
 
-Because all changes on `feature/stability-and-optimization` were developed and statically verified on the ASUS FX506HC workstation, the following items are **NOT yet physically validated** until tested on the Dell Inspiron 13z 5323:
-
-1. **Full Install → Re-install → Partial Uninstall → Full Rollback** on live Ubuntu 26.04.1 LTS (including verifying GNOME `dell5323-button3` shortcut removal, touchpad `gsettings` restoration, and `systemd-journal` group restoration).
-2. **`dell5323-maxxaudio.service` `BindsTo=pipewire.service` + `ExecStartPost` `restore`** behavior across `systemctl --user restart pipewire.service` and cold reboot.
-3. **Conservative default makeup gain (`+3.0 / +3.5 dB`) & live `dell5323-audio-mode preamp`** subjective loudness and clipping check on real CS4213 speakers and headphones (peak levels, CPU utilization, and absence of artifacts).
-4. **Suspend/resume recovery** of `dell5323-buttons-daemon.py` (Button 1 `Quickstart Button 1` + Button 2 `journalctl -k` watcher) and Alps touchpad (`ALPS_PROTO_V5`).
-5. **Custom button command launch** via `shlex.split` (`shell=False`) in `dell5323-run-button3` and `dell5323-buttons-daemon.py`.
+- **CONFIRMED WORKING (`2026-12-25`):** Owner validated the full `feature/stability-and-optimization` build on the physical Dell Inspiron 13z 5323 (`Ubuntu 26.04.1 LTS`, Kernel `7.0.0-56-generic`, Secure Boot enabled) — Projects A, B, and C, centralized manifest installation, conservative gain staging/preamp, live PipeWire switching, and taskbar-free 1.5 s floating icon OSD all confirmed working. Ready for `v0.1.0` merge into `main`.
 
 ---
 

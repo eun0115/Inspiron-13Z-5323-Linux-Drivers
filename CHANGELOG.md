@@ -1,8 +1,10 @@
 # Changelog — Dell Inspiron 13z 5323 Linux Drivers
 
-All notable changes are documented here. Release tags (`v0.1.0`, etc.) are intentionally deferred until physical re-validation on the Dell Inspiron 13z 5323 completes.
+All notable changes are documented here.
 
-## [Unreleased] — `feature/stability-and-optimization`
+## [v0.1.0] — Stabilization & Security Hardening (2026-12-25)
+
+Physically verified on the target Dell Inspiron 13z 5323 (`Ubuntu 26.04.1 LTS`, Kernel `7.0.0-56-generic`, PipeWire `1.6.2`, Secure Boot enabled) and backed by 197/197 passing automated checks.
 
 ### Added
 - **Centralized Installation Manifest & Rollback Engine:** `scripts/manifest_helper.py` and `scripts/lib-dell5323-installer.sh` storing atomic JSON state in `/var/lib/dell5323-drivers/manifest.json` and `0700` pre-install backups in `/var/lib/dell5323-drivers/backups/`.

@@ -44,9 +44,9 @@ See [`INSTALLATION.md`](INSTALLATION.md) for prerequisites, manifest/backup deta
 | Subproject | Directory | Implementation | Hardware Validation Status |
 | :--- | :--- | :--- | :--- |
 | Phase 0 Recon Toolkit | [`windows-tools/`](windows-tools/) | Read-only elevated Windows hardware & driver collection toolkit | Confirmed (Dell 5323 Win10 dump captured) |
-| Project A: Alps Touchpad | [`alps-touchpad/`](alps-touchpad/) | DMI-scoped `libinput` quirks (`79x42`, `8:5` pressure/tap, internal DWT) + GNOME defaults | Baseline confirmed on par with Windows *(manifest rollback pending re-test)* |
-| Project B: CS4213 + MaxxAudio 4 | [`maxxaudio/`](maxxaudio/) | CS4213 HDA `InitVerbs` early-patch + persistent PipeWire client `filter-chain` (`1024/48000`) + live `pw-cli` switcher & preamp + floating icon OSD | Baseline confirmed working *(hardened gain/preamp/restore pending re-test)* |
-| Project C: Dedicated Buttons | [`dedicated-buttons/`](dedicated-buttons/) | Zero-DKMS Secure-Boot-safe `!prog3` hwdb + scoped `uaccess` + resilient daemon + GTK3/4 mapper + taskbar-free floating icon OSD | Baseline confirmed working *(reconnect & security hardening pending re-test)* |
+| Project A: Alps Touchpad | [`alps-touchpad/`](alps-touchpad/) | DMI-scoped `libinput` quirks (`79x42`, `8:5` pressure/tap, internal DWT) + GNOME defaults | **Verified Working (On Par with Windows)** |
+| Project B: CS4213 + MaxxAudio 4 | [`maxxaudio/`](maxxaudio/) | CS4213 HDA `InitVerbs` early-patch + persistent PipeWire client `filter-chain` (`1024/48000`) + live `pw-cli` switcher & preamp + floating icon OSD | **Verified Working** |
+| Project C: Dedicated Buttons | [`dedicated-buttons/`](dedicated-buttons/) | Zero-DKMS Secure-Boot-safe `!prog3` hwdb + scoped `uaccess` + resilient daemon + GTK3/4 mapper + taskbar-free floating icon OSD | **Verified Working** |
 
 ## Repository Layout
 
