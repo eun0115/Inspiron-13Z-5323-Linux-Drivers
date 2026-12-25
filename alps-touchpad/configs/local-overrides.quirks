@@ -1,0 +1,26 @@
+# Dell Inspiron 13z 5323 — Alps Touchpad (ACPI\DLL055B, ALPS_PROTO_V5 Dolphin) libinput quirks
+# Hardware evidence:
+#   Windows Apfiltr.inf [MouFilter_Inst_Dell_M13_05.AddReg]: ActiveAreaLength = 0x002A004F (79x42 mm)
+#   Ubuntu 26.04 baseline probe: "AlpsPS/2 ALPS GlidePoint", Version=0500 (ALPS_PROTO_V5), PROP=9 (semi-MT)
+#   DMI sys_vendor contains trailing spaces ("Dell Inc.         "), so wildcards are required.
+#
+# Install to: /etc/libinput/local-overrides.quirks
+# Validate with: sudo libinput quirks list /dev/input/event5
+
+[Dell Inspiron 13z 5323 Alps Touchpad]
+MatchName=AlpsPS/2 ALPS GlidePoint
+MatchBus=ps2
+MatchUdevType=touchpad
+MatchDMIModalias=dmi:*svnDell*Inc.*:pnInspiron*5323*
+AttrSizeHint=79x42
+# Light ALPS V5 (Dolphin) touch & tap activation so gliding and quick taps need zero hard pressing
+AttrPressureRange=8:5
+# High palm threshold so firm finger glides are never falsely frozen
+AttrPalmPressureThreshold=120
+
+[Dell Inspiron 13z 5323 Internal PS/2 Keyboard]
+MatchName=AT Translated Set 2 keyboard
+MatchBus=ps2
+MatchUdevType=keyboard
+MatchDMIModalias=dmi:*svnDell*Inc.*:pnInspiron*5323*
+AttrKeyboardIntegration=internal
