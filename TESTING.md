@@ -25,4 +25,17 @@
 | PS/2 `ALPS_PROTO_V5` glide, pressure & tap-to-click | Project A (`alps-touchpad`) | Works with default `psmouse` | **CONFIRMED WORKING (on par with Windows)** — smooth glide, light `8:5` pressure/tap-to-click, 2F scroll, DWT | Complete |
 | CS4213 HDA codec + MaxxAudio 4 DSP loudness | Project B (`maxxaudio`) | Raw speakers sound thin/harsh | **CONFIRMED PERFECT** — `InitVerbs` + `5B_MA4.mps` biquads + `+4.5/+5.5 dB` makeup + unity HW sink | Complete |
 | MaxxAudio 4 live profile switching & floating icon OSD | Project B (`maxxaudio`) | No native switcher | **CONFIRMED PERFECT** — zero-interruption live `pw-cli` switching + shared taskbar-free bottom-center floating icon OSD (`dell5323-osd`) | Complete |
-| Dedicated Physical Buttons 1, 2 & 3 | Project C (`dedicated-buttons`) | Unbound / unmapped | **CONFIRMED WORKING** — all 3 buttons + `!prog3` `force_release` + taskbar-free bottom-center Instant Launch floating icon OSD (`dell5323-osd`) verified | Complete |
+| Dedicated Physical Buttons 1, 2 & 3 | Project C (`dedicated-buttons`) | Unbound / unmapped | **CONFIRMED WORKING** — all 3 buttons + `!prog3` `force_release` + taskbar-free bottom-center Instant Launch floating icon OSD (`dell5323-osd`) verified | Hardened reconnect/security/manifest rollback pending re-test |
+
+## 4. Automated Static & Rollback Verification (`feature/stability-and-optimization`)
+
+Executed on ASUS TUF Gaming F15 FX506HC development workstation (no Dell hardware touched):
+
+- Command: `py -3 -u tests/run-audit-tests.py`
+- Result: **197 passed, 0 failed** (Unix LF check, Python 3.15 AST & security check, GNU `bash -n` syntax & security check, systemd unit validation, PipeWire client/gain-budget checks, DMI/udev/hwdb/firmware checks, and sandboxed `manifest_helper.py` install/reinstall/partial-rollback/full-rollback integration test).
+- **Pending physical Dell Inspiron 13z 5323 re-validation:**
+  - Live `install-all.sh` → reinstall → `uninstall-all.sh` rollback test on Ubuntu 26.04.1 LTS
+  - `dell5323-maxxaudio.service` `BindsTo=pipewire.service` + `restore` across `pipewire.service` restarts
+  - Conservative default gain (`+3.0/+3.5 dB`) & `dell5323-audio-mode preamp` listening test
+  - Suspend/resume button daemon & Alps touchpad verification
+
