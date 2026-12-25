@@ -44,7 +44,7 @@ install -D -m 0755 "$BIN_SRC" "$BIN_DST"
 echo "[OK] Installed PipeWire MaxxAudio 4 presets -> $PRESET_DST"
 echo "[OK] Installed mode switcher CLI -> $BIN_DST"
 
-# 3. Enable default MaxxSense mode for invoking desktop user
+# 3. Enable & restart persistent MaxxAudio filter-chain for invoking desktop user
 if [ -n "${SUDO_USER:-}" ]; then
     USER_UID="$(id -u "$SUDO_USER")"
     if [ -S "/run/user/$USER_UID/bus" ]; then
@@ -54,6 +54,9 @@ if [ -n "${SUDO_USER:-}" ]; then
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
             systemctl --user enable dell5323-maxxaudio.service || true
+        sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
+            systemctl --user restart dell5323-maxxaudio.service || true
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
             "$BIN_DST" set maxxsense || true

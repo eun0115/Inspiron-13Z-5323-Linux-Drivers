@@ -1,227 +1,400 @@
-#!/usr/bin/env bash
-# dell5323-audio-mode — Native MaxxAudio 4 DSP mode switcher for Dell Inspiron 13z 5323
-# Designed for interactive CLI use and Dedicated Physical Button #2 (Maxx button).
-set -euo pipefail
+#!/usr/bin/env python3
+"""
+dell5323-audio-mode — Live, zero-interruption Native MaxxAudio 4 DSP mode switcher
+for the Dell Inspiron 13z 5323 (Cirrus Logic CS4213 + PipeWire filter-chain).
 
-PRESET_DIR="/usr/share/dell5323-maxxaudio/pipewire"
-USER_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/dell5323-maxxaudio"
-STATE_FILE="$USER_DIR/current_mode"
-ACTIVE_LINK="$USER_DIR/active.conf"
-LOCK_FILE="$USER_DIR/switch.lock"
-SERVICE_NAME="dell5323-maxxaudio.service"
-HW_SINK_NAME="alsa_output.pci-0000_00_1b.0.analog-stereo"
-VIRT_SINK_NAME="dell5323_maxxaudio_sink"
+Updates all 11 biquad stages in place via `pw-cli set-param <node-id> Props` so
+active audio playback NEVER stops, glitches, or disconnects when cycling modes.
+"""
 
-MODES=(maxxsense music movies voice gaming off)
+import fcntl
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
 
-pretty_name() {
-    case "$1" in
-        maxxsense) echo "MaxxSense" ;;
-        music)     echo "Music" ;;
-        movies)    echo "Movies" ;;
-        voice)     echo "Voice" ;;
-        gaming)    echo "Gaming" ;;
-        off)       echo "Off (Bypass)" ;;
-        *)         echo "$1" ;;
-    esac
+USER_DIR = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+    "dell5323-maxxaudio",
+)
+STATE_FILE = os.path.join(USER_DIR, "current_mode")
+LOCK_FILE = os.path.join(USER_DIR, "switch.lock")
+SERVICE_NAME = "dell5323-maxxaudio.service"
+HW_SINK_NAME = "alsa_output.pci-0000_00_1b.0.analog-stereo"
+VIRT_SINK_NAME = "dell5323_maxxaudio_sink"
+VIRT_PLAYBACK_NAME = "dell5323_maxxaudio_playback"
+
+MODES = ("maxxsense", "music", "movies", "voice", "gaming", "off")
+
+PRETTY_NAMES = {
+    "maxxsense": "MaxxSense",
+    "music": "Music",
+    "movies": "Movies",
+    "voice": "Voice",
+    "gaming": "Gaming",
+    "off": "Off (Bypass)",
 }
 
-notify_osd() {
-    local mode_label="$1"
-    if command -v notify-send >/dev/null 2>&1; then
-        (
-            notify-send -a "Dell MaxxAudio" -i audio-speakers \
-                -t 800 \
-                -h boolean:transient:true \
-                -h string:x-canonical-private-synchronous:dell5323-audio-mode \
-                "MaxxAudio Mode" "$mode_label" >/dev/null 2>&1 || true
-        ) &
-    fi
+# Exact 11-node PipeWire biquad parameters derived from decoded Waves 5B_MA4.mps
+# (Internal Speakers profiles) + flat makeup gain stage (`gain` @ 20 Hz).
+PRESET_PARAMS = {
+    "maxxsense": {
+        "hpf:Freq": 224.0, "hpf:Q": 0.40,
+        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 3.5,
+        "eq1:Freq": 198.0, "eq1:Q": 6.00, "eq1:Gain": -2.5,
+        "eq2:Freq": 294.0, "eq2:Q": 5.98, "eq2:Gain": -3.0,
+        "eq3:Freq": 1323.0, "eq3:Q": 3.33, "eq3:Gain": -6.0,
+        "eq4:Freq": 1885.0, "eq4:Q": 2.67, "eq4:Gain": -2.4,
+        "eq5:Freq": 2591.0, "eq5:Q": 6.00, "eq5:Gain": -6.7,
+        "eq6:Freq": 4027.0, "eq6:Q": 6.00, "eq6:Gain": -3.0,
+        "eq7:Freq": 8057.0, "eq7:Q": 6.00, "eq7:Gain": -5.3,
+        "treb:Freq": 9022.0, "treb:Q": 0.70, "treb:Gain": 1.5,
+        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 4.5,
+    },
+    "music": {
+        "hpf:Freq": 243.0, "hpf:Q": 0.40,
+        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 4.5,
+        "eq1:Freq": 198.0, "eq1:Q": 6.00, "eq1:Gain": -2.5,
+        "eq2:Freq": 294.0, "eq2:Q": 5.98, "eq2:Gain": -3.0,
+        "eq3:Freq": 1323.0, "eq3:Q": 3.33, "eq3:Gain": -6.0,
+        "eq4:Freq": 1885.0, "eq4:Q": 2.67, "eq4:Gain": -2.4,
+        "eq5:Freq": 2591.0, "eq5:Q": 6.00, "eq5:Gain": -6.7,
+        "eq6:Freq": 4027.0, "eq6:Q": 6.00, "eq6:Gain": -3.0,
+        "eq7:Freq": 8537.0, "eq7:Q": 6.00, "eq7:Gain": -3.7,
+        "treb:Freq": 13760.0, "treb:Q": 0.70, "treb:Gain": 2.0,
+        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 4.5,
+    },
+    "movies": {
+        "hpf:Freq": 224.0, "hpf:Q": 0.40,
+        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 3.0,
+        "eq1:Freq": 198.0, "eq1:Q": 6.00, "eq1:Gain": -2.5,
+        "eq2:Freq": 294.0, "eq2:Q": 5.98, "eq2:Gain": -3.0,
+        "eq3:Freq": 1323.0, "eq3:Q": 3.33, "eq3:Gain": -6.0,
+        "eq4:Freq": 1885.0, "eq4:Q": 2.67, "eq4:Gain": -2.4,
+        "eq5:Freq": 2591.0, "eq5:Q": 6.00, "eq5:Gain": -6.7,
+        "eq6:Freq": 4027.0, "eq6:Q": 6.00, "eq6:Gain": -3.0,
+        "eq7:Freq": 12795.0, "eq7:Q": 6.00, "eq7:Gain": -3.5,
+        "treb:Freq": 7345.0, "treb:Q": 0.70, "treb:Gain": 1.8,
+        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 4.5,
+    },
+    "voice": {
+        "hpf:Freq": 301.0, "hpf:Q": 0.40,
+        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 0.0,
+        "eq1:Freq": 276.0, "eq1:Q": 3.46, "eq1:Gain": -7.5,
+        "eq2:Freq": 839.0, "eq2:Q": 6.00, "eq2:Gain": -6.6,
+        "eq3:Freq": 1323.0, "eq3:Q": 3.33, "eq3:Gain": -6.0,
+        "eq4:Freq": 2591.0, "eq4:Q": 6.00, "eq4:Gain": -6.7,
+        "eq5:Freq": 2930.0, "eq5:Q": 5.34, "eq5:Gain": -6.1,
+        "eq6:Freq": 3200.0, "eq6:Q": 1.10, "eq6:Gain": 2.0,
+        "eq7:Freq": 8000.0, "eq7:Q": 1.00, "eq7:Gain": 0.0,
+        "treb:Freq": 8415.0, "treb:Q": 0.71, "treb:Gain": -5.7,
+        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 5.5,
+    },
+    "gaming": {
+        "hpf:Freq": 224.0, "hpf:Q": 0.40,
+        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 3.5,
+        "eq1:Freq": 198.0, "eq1:Q": 6.00, "eq1:Gain": -2.5,
+        "eq2:Freq": 294.0, "eq2:Q": 5.98, "eq2:Gain": -3.0,
+        "eq3:Freq": 1323.0, "eq3:Q": 3.33, "eq3:Gain": -6.0,
+        "eq4:Freq": 1885.0, "eq4:Q": 2.67, "eq4:Gain": -2.4,
+        "eq5:Freq": 2591.0, "eq5:Q": 6.00, "eq5:Gain": -6.7,
+        "eq6:Freq": 4027.0, "eq6:Q": 6.00, "eq6:Gain": -3.0,
+        "eq7:Freq": 14572.0, "eq7:Q": 6.00, "eq7:Gain": -1.0,
+        "treb:Freq": 10660.0, "treb:Q": 0.70, "treb:Gain": 3.0,
+        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 4.5,
+    },
+    "off": {
+        # Flat unity pass-through (keeps virtual sink alive so playback never stops)
+        "hpf:Freq": 20.0, "hpf:Q": 0.707,
+        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 0.0,
+        "eq1:Freq": 1000.0, "eq1:Q": 1.00, "eq1:Gain": 0.0,
+        "eq2:Freq": 1000.0, "eq2:Q": 1.00, "eq2:Gain": 0.0,
+        "eq3:Freq": 1000.0, "eq3:Q": 1.00, "eq3:Gain": 0.0,
+        "eq4:Freq": 1000.0, "eq4:Q": 1.00, "eq4:Gain": 0.0,
+        "eq5:Freq": 1000.0, "eq5:Q": 1.00, "eq5:Gain": 0.0,
+        "eq6:Freq": 1000.0, "eq6:Q": 1.00, "eq6:Gain": 0.0,
+        "eq7:Freq": 1000.0, "eq7:Q": 1.00, "eq7:Gain": 0.0,
+        "treb:Freq": 10000.0, "treb:Q": 0.70, "treb:Gain": 0.0,
+        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 0.0,
+    },
 }
 
-# Extract PipeWire numeric node ID from `wpctl status` Audio -> Sinks section.
-# Handles box-drawing prefix (`│`) and active marker (`*`), e.g. `│  *   57. Built-in Audio...`
-find_wpctl_sink_id() {
-    local needle="$1"
-    wpctl status 2>/dev/null \
-        | awk '/^Audio$/,/^Video$/' \
-        | awk '/Sinks:/,/Sources:/' \
-        | awk -v needle="$needle" '
-            index($0, needle) > 0 {
-                if (match($0, /[0-9]+\./)) {
-                    print substr($0, RSTART, RLENGTH - 1)
-                    exit
-                }
-            }
-        '
-}
 
-get_sink_volume_float() {
-    local sink_id="$1"
-    wpctl get-volume "$sink_id" 2>/dev/null | awk '{print $2}' | grep -E '^[0-9]+(\.[0-9]+)?$' || true
-}
+def notify_osd(mode_label: str) -> None:
+    if shutil.which("notify-send"):
+        try:
+            res = subprocess.run(
+                [
+                    "notify-send",
+                    "-a", "Dell MaxxAudio",
+                    "-i", "audio-speakers",
+                    "-t", "800",
+                    "-h", "boolean:transient:true",
+                    "-h", "string:x-canonical-private-synchronous:dell5323-audio-mode",
+                    "MaxxAudio Mode",
+                    mode_label,
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=1.5,
+                check=False,
+            )
+            if res.returncode == 0:
+                return
+        except (OSError, subprocess.SubprocessError):
+            pass
 
-set_hw_sink_unity() {
-    # Prevent double volume attenuation when virtual MaxxAudio sink feeds CS4213 hardware sink
-    if command -v wpctl >/dev/null 2>&1; then
-        local hw_id
-        hw_id="$(find_wpctl_sink_id 'Built-in Audio Analog Stereo')"
-        if [ -n "$hw_id" ]; then
-            wpctl set-mute "$hw_id" 0 2>/dev/null || true
-            wpctl set-volume "$hw_id" 1.0 2>/dev/null || true
-        fi
-    elif command -v pactl >/dev/null 2>&1; then
-        pactl set-sink-mute "$HW_SINK_NAME" 0 2>/dev/null || true
-        pactl set-sink-volume "$HW_SINK_NAME" 100% 2>/dev/null || true
-    fi
-}
+    if shutil.which("gdbus"):
+        try:
+            subprocess.run(
+                [
+                    "gdbus", "call", "--session",
+                    "--dest", "org.freedesktop.Notifications",
+                    "--object-path", "/org/freedesktop/Notifications",
+                    "--method", "org.freedesktop.Notifications.Notify",
+                    "Dell MaxxAudio",
+                    "0",
+                    "audio-speakers",
+                    "MaxxAudio Mode",
+                    mode_label,
+                    "[]",
+                    "{'transient': <true>, 'x-canonical-private-synchronous': <'dell5323-audio-mode'>}",
+                    "800",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=1.5,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
 
-move_streams_to_sink() {
-    local target_name="$1"
-    if command -v pactl >/dev/null 2>&1; then
-        pactl list short sink-inputs 2>/dev/null | awk '{print $1}' | while read -r sid; do
-            [ -n "$sid" ] && pactl move-sink-input "$sid" "$target_name" 2>/dev/null || true
-        done
-    fi
-}
 
-get_mode() {
-    if [ -r "$STATE_FILE" ]; then
-        cat "$STATE_FILE"
-    else
-        echo "off"
-    fi
-}
+def get_saved_mode() -> str:
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            mode = f.read().strip().lower()
+            if mode in PRESET_PARAMS:
+                return mode
+    except OSError:
+        pass
+    return "maxxsense"
 
-apply_mode() {
-    local target="$1"
-    local valid=0
-    for m in "${MODES[@]}"; do
-        [ "$m" = "$target" ] && valid=1 && break
-    done
-    if [ "$valid" -ne 1 ]; then
-        echo "ERROR: Unknown mode '$target'. Valid modes: ${MODES[*]}" >&2
-        exit 1
-    fi
 
-    mkdir -p "$USER_DIR"
+def inspect_pipewire() -> dict:
+    """Query pw-dump to locate the live filter-chain, virtual sink, and CS4213 HW sink."""
+    info = {
+        "sink_id": None,
+        "playback_id": None,
+        "ctrl_ids": [],
+        "hw_sink_id": None,
+        "default_sink_name": None,
+    }
+    if not shutil.which("pw-dump"):
+        return info
 
-    # Serialize rapid Button 2 presses so systemd/PipeWire restarts never collide
-    exec 9>"$LOCK_FILE"
-    if command -v flock >/dev/null 2>&1; then
-        flock -w 2 9 || true
-    fi
+    try:
+        raw = subprocess.check_output(
+            ["pw-dump"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=2.0,
+        )
+        objs = json.loads(raw)
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        return info
 
-    # Capture current active sink volume before restarting/stopping so loudness stays smooth
-    local prev_vol=""
-    if command -v wpctl >/dev/null 2>&1; then
-        local old_virt_id
-        old_virt_id="$(find_wpctl_sink_id 'Dell 5323 MaxxAudio')"
-        if [ -n "$old_virt_id" ]; then
-            prev_vol="$(get_sink_volume_float "$old_virt_id")"
-        else
-            local old_hw_id
-            old_hw_id="$(find_wpctl_sink_id 'Built-in Audio Analog Stereo')"
-            if [ -n "$old_hw_id" ]; then
-                prev_vol="$(get_sink_volume_float "$old_hw_id")"
-            fi
-        fi
-    fi
+    for obj in objs:
+        otype = obj.get("type", "")
+        oid = obj.get("id")
+        if otype == "PipeWire:Interface:Metadata":
+            props = obj.get("props") or {}
+            if props.get("metadata.name") == "default":
+                for item in obj.get("metadata") or []:
+                    if item.get("key") == "default.audio.sink":
+                        val = item.get("value")
+                        if isinstance(val, dict):
+                            info["default_sink_name"] = val.get("name")
+            continue
 
-    echo "$target" > "$STATE_FILE"
+        if otype != "PipeWire:Interface:Node" or oid is None:
+            continue
 
-    local label
-    label="$(pretty_name "$target")"
-    # Show fast non-blocking OSD immediately so switching feels instantaneous
-    notify_osd "$label"
+        oinfo = obj.get("info") or {}
+        nprops = oinfo.get("props") or {}
+        nname = nprops.get("node.name", "")
 
-    if [ "$target" = "off" ]; then
-        systemctl --user stop "$SERVICE_NAME" 2>/dev/null || true
-        rm -f "$ACTIVE_LINK"
-        # Restore hardware CS4213 sink as default and copy previous volume (avoid 100% jump)
-        if command -v wpctl >/dev/null 2>&1; then
-            local hw_id
-            hw_id="$(find_wpctl_sink_id 'Built-in Audio Analog Stereo')"
-            if [ -n "$hw_id" ]; then
-                [ -n "$prev_vol" ] && wpctl set-volume "$hw_id" "$prev_vol" 2>/dev/null || true
-                wpctl set-default "$hw_id" 2>/dev/null || true
-            fi
-        fi
-        if command -v pactl >/dev/null 2>&1; then
-            pactl set-default-sink "$HW_SINK_NAME" 2>/dev/null || true
-            move_streams_to_sink "$HW_SINK_NAME"
-        fi
-    else
-        local cfg="$PRESET_DIR/${target}.conf"
-        if [ ! -r "$cfg" ]; then
-            echo "ERROR: Preset config missing: $cfg" >&2
-            exit 1
-        fi
-        ln -sf "$cfg" "$ACTIVE_LINK"
-        set_hw_sink_unity
-        systemctl --user restart "$SERVICE_NAME"
+        if nname == VIRT_SINK_NAME:
+            info["sink_id"] = oid
+        elif nname == VIRT_PLAYBACK_NAME:
+            info["playback_id"] = oid
+        elif nname == HW_SINK_NAME:
+            info["hw_sink_id"] = oid
 
-        # Fast-poll until PipeWire registers the NEW preset sink (typically 40-120 ms)
-        local sink_id=""
-        local i
-        for i in $(seq 1 20); do
-            if command -v wpctl >/dev/null 2>&1; then
-                sink_id="$(find_wpctl_sink_id "Dell 5323 MaxxAudio (${label})")"
-                [ -n "$sink_id" ] && break
-            elif command -v pactl >/dev/null 2>&1; then
-                if pactl list short sinks 2>/dev/null | grep -q "$VIRT_SINK_NAME"; then
-                    sink_id="pactl_ok"
+        if nname in (VIRT_SINK_NAME, VIRT_PLAYBACK_NAME):
+            params_props = (oinfo.get("params") or {}).get("Props") or []
+            for pblock in params_props:
+                plist = pblock.get("params")
+                if isinstance(plist, list) and "hpf:Freq" in plist:
+                    info["ctrl_ids"].append(oid)
                     break
-                fi
-            fi
-            sleep 0.04
-        done
 
-        if command -v wpctl >/dev/null 2>&1 && [ -n "$sink_id" ] && [ "$sink_id" != "pactl_ok" ]; then
-            [ -n "$prev_vol" ] && wpctl set-volume "$sink_id" "$prev_vol" 2>/dev/null || true
-            wpctl set-default "$sink_id" 2>/dev/null || true
-        fi
-        if command -v pactl >/dev/null 2>&1; then
-            pactl set-default-sink "$VIRT_SINK_NAME" 2>/dev/null || true
-            move_streams_to_sink "$VIRT_SINK_NAME"
-        fi
-    fi
+    return info
 
-    echo "Audio mode set to: $label ($target)"
-}
 
-cycle_mode() {
-    local current
-    current="$(get_mode)"
-    local next="${MODES[0]}"
-    for i in "${!MODES[@]}"; do
-        if [ "${MODES[$i]}" = "$current" ]; then
-            local next_idx=$(( (i + 1) % ${#MODES[@]} ))
-            next="${MODES[$next_idx]}"
-            break
-        fi
-    done
-    apply_mode "$next"
-}
+def ensure_service_running(allow_start: bool = True) -> dict:
+    """Start persistent filter-chain service only if it is not already live."""
+    pw = inspect_pipewire()
+    if pw["sink_id"] is not None:
+        return pw
 
-cmd="${1:-get}"
-case "$cmd" in
-    get)
-        cur="$(get_mode)"
-        echo "$cur ($(pretty_name "$cur"))"
-        ;;
-    list)
-        printf '%s\n' "${MODES[@]}"
-        ;;
-    set)
-        [ $# -ge 2 ] || { echo "Usage: $0 set <${MODES[*]}>" >&2; exit 1; }
-        apply_mode "$2"
-        ;;
-    cycle|next)
-        cycle_mode
-        ;;
-    *)
-        echo "Usage: $0 {get|list|set <mode>|cycle}" >&2
-        exit 1
-        ;;
-esac
+    if allow_start:
+        subprocess.run(
+            ["systemctl", "--user", "start", SERVICE_NAME],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    for _ in range(40):
+        time.sleep(0.05)
+        pw = inspect_pipewire()
+        if pw["sink_id"] is not None:
+            return pw
+    return pw
+
+
+def ensure_routing_and_unity(pw: dict) -> None:
+    """Ensure CS4213 hardware sink is unmuted at unity 100% and virtual sink is default."""
+    hw_id = pw.get("hw_sink_id")
+    sink_id = pw.get("sink_id")
+    default_name = pw.get("default_sink_name")
+
+    if shutil.which("wpctl"):
+        if hw_id is not None:
+            subprocess.run(["wpctl", "set-mute", str(hw_id), "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            subprocess.run(["wpctl", "set-volume", str(hw_id), "1.0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        if sink_id is not None and default_name != VIRT_SINK_NAME:
+            subprocess.run(["wpctl", "set-default", str(sink_id)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    elif shutil.which("pactl"):
+        subprocess.run(["pactl", "set-sink-mute", HW_SINK_NAME, "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        subprocess.run(["pactl", "set-sink-volume", HW_SINK_NAME, "100%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        if default_name != VIRT_SINK_NAME:
+            subprocess.run(["pactl", "set-default-sink", VIRT_SINK_NAME], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def build_props_payload(mode: str) -> str:
+    tokens = []
+    for k, v in PRESET_PARAMS[mode].items():
+        tokens.append(f'"{k}" {v}')
+    return "{ params = [ " + " ".join(tokens) + " ] }"
+
+
+def apply_live_params(pw: dict, mode: str) -> bool:
+    if not shutil.which("pw-cli"):
+        return False
+
+    targets = list(pw["ctrl_ids"])
+    if not targets:
+        for fallback in (pw.get("sink_id"), pw.get("playback_id")):
+            if fallback is not None and fallback not in targets:
+                targets.append(fallback)
+    if not targets:
+        return False
+
+    payload = build_props_payload(mode)
+    ok = False
+    for node_id in targets:
+        res = subprocess.run(
+            ["pw-cli", "set-param", str(node_id), "Props", payload],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=1.5,
+            check=False,
+        )
+        if res.returncode == 0:
+            ok = True
+    return ok
+
+
+def apply_mode(target: str, quiet: bool = False, allow_start: bool = True) -> int:
+    target = target.strip().lower()
+    if target not in PRESET_PARAMS:
+        print(f"ERROR: Unknown mode '{target}'. Valid modes: {' '.join(MODES)}", file=sys.stderr)
+        return 1
+
+    os.makedirs(USER_DIR, exist_ok=True)
+    with open(LOCK_FILE, "w", encoding="utf-8") as lf:
+        try:
+            fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        except OSError:
+            pass
+
+        with open(STATE_FILE, "w", encoding="utf-8") as sf:
+            sf.write(target + "\n")
+
+        pw = ensure_service_running(allow_start=allow_start)
+        ensure_routing_and_unity(pw)
+        applied = apply_live_params(pw, target)
+
+        label = PRETTY_NAMES[target]
+        if not quiet:
+            notify_osd(label)
+
+        if not applied:
+            print(f"WARNING: Could not live-update PipeWire node for mode '{target}'. Check `systemctl --user status {SERVICE_NAME}`.", file=sys.stderr)
+            return 1
+
+        print(f"Audio mode set to: {label} ({target}) [live]")
+        return 0
+
+
+def cycle_mode() -> int:
+    cur = get_saved_mode()
+    idx = MODES.index(cur) if cur in MODES else -1
+    nxt = MODES[(idx + 1) % len(MODES)]
+    return apply_mode(nxt, quiet=False)
+
+
+def show_status() -> int:
+    cur = get_saved_mode()
+    pw = inspect_pipewire()
+    print(f"Mode           : {cur} ({PRETTY_NAMES[cur]})")
+    print(f"Virtual Sink   : id={pw['sink_id']} ({VIRT_SINK_NAME})")
+    print(f"Playback Node  : id={pw['playback_id']} ({VIRT_PLAYBACK_NAME})")
+    print(f"Control Node(s): {pw['ctrl_ids']}")
+    print(f"CS4213 HW Sink : id={pw['hw_sink_id']} ({HW_SINK_NAME})")
+    print(f"Default Sink   : {pw['default_sink_name']}")
+    return 0
+
+
+def main() -> int:
+    cmd = sys.argv[1].lower() if len(sys.argv) >= 2 else "get"
+    if cmd == "get":
+        cur = get_saved_mode()
+        print(f"{cur} ({PRETTY_NAMES[cur]})")
+        return 0
+    if cmd == "list":
+        for m in MODES:
+            print(m)
+        return 0
+    if cmd == "status":
+        return show_status()
+    if cmd == "restore":
+        # Invoked by ExecStartPost: poll for the just-started node without re-invoking systemctl
+        return apply_mode(get_saved_mode(), quiet=True, allow_start=False)
+    if cmd == "set":
+        if len(sys.argv) < 3:
+            print(f"Usage: {sys.argv[0]} set <{'|'.join(MODES)}>", file=sys.stderr)
+            return 1
+        return apply_mode(sys.argv[2], quiet=False)
+    if cmd in ("cycle", "next"):
+        return cycle_mode()
+
+    print(f"Usage: {sys.argv[0]} {{get|list|status|set <mode>|cycle|restore}}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
