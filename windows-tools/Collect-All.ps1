@@ -27,11 +27,43 @@ param(
     [string]$OutputBaseDir = (Get-Location).Path,
     [string[]]$AdditionalDriverPaths = @(),
     [switch]$SkipZip,
-    [switch]$Force
+    [switch]$Force,
+    [switch]$NoElevate,
+    [switch]$PauseOnExit
 )
 
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'Recon-Common.ps1')
+
+# Enforce Administrator privileges BEFORE creating any folders or running collection
+if (-not (Test-IsAdministrator)) {
+    if ($NoElevate) {
+        Assert-Administrator -ScriptName 'Collect-All.ps1'
+    }
+    Write-Host 'Administrator privileges are required before starting collection. Requesting UAC elevation...' -ForegroundColor Yellow
+    $argParts = @(
+        '-NoProfile',
+        '-ExecutionPolicy', 'Bypass',
+        '-File', ('"' + $MyInvocation.MyCommand.Path + '"'),
+        '-OutputBaseDir', ('"' + $OutputBaseDir + '"'),
+        '-PauseOnExit'
+    )
+    if ($AdditionalDriverPaths -and $AdditionalDriverPaths.Count -gt 0) {
+        $joined = ($AdditionalDriverPaths | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ','
+        $argParts += @('-AdditionalDriverPaths', $joined)
+    }
+    if ($SkipZip) { $argParts += '-SkipZip' }
+    if ($Force)   { $argParts += '-Force' }
+
+    try {
+        $proc = Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList ($argParts -join ' ') -Wait -PassThru -ErrorAction Stop
+        exit $proc.ExitCode
+    } catch {
+        Write-Host ('ERROR: Elevation was cancelled or failed: ' + $_.Exception.Message) -ForegroundColor Red
+        Write-Host 'Collection aborted. Please open Windows PowerShell as Administrator and re-run Collect-All.ps1.' -ForegroundColor Yellow
+        exit 1
+    }
+}
 
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $dumpFolderName = "Inspiron-13Z-5323-Hardware-Dump_$timestamp"
@@ -40,12 +72,9 @@ $outputRoot = Initialize-ReconOutputTree -OutputRoot $outputRoot
 
 Write-ReconLog -OutputRoot $outputRoot -Component 'Collect-All' -Level 'INFO' -Message '================================================================='
 Write-ReconLog -OutputRoot $outputRoot -Component 'Collect-All' -Level 'INFO' -Message 'Dell Inspiron 13z 5323 - Phase 0 Windows Hardware Reconnaissance'
+Write-ReconLog -OutputRoot $outputRoot -Component 'Collect-All' -Level 'INFO' -Message 'Privilege check passed: running as Administrator.'
 Write-ReconLog -OutputRoot $outputRoot -Component 'Collect-All' -Level 'INFO' -Message ("Output directory: " + $outputRoot)
 Write-ReconLog -OutputRoot $outputRoot -Component 'Collect-All' -Level 'INFO' -Message '================================================================='
-
-if (-not (Test-IsAdministrator)) {
-    Write-ReconLog -OutputRoot $outputRoot -Component 'Collect-All' -Level 'WARN' -Message 'RUNNING WITHOUT ADMINISTRATOR PRIVILEGES! Re-run PowerShell as Administrator for complete pnputil driver export, MMDevices registry export, and operational Event Logs.'
-}
 
 # Hardware guard check (aborts unless Dell Inspiron 13z 5323 or -Force)
 Assert-Dell5323Target -OutputRoot $outputRoot -Force:$Force
@@ -164,3 +193,8 @@ Write-Host 'Next: Fill in 05-Dedicated-Buttons\MANUAL-BUTTON-OBSERVATIONS.txt (o
 Write-Host 'then transfer Inspiron-13Z-5323-Hardware-Dump.zip to the ASUS FX506HC workstation.'
 Write-Host 'DO NOT wipe Windows or install Ubuntu until the dump is verified!' -ForegroundColor Yellow
 Write-Host '=================================================================' -ForegroundColor Cyan
+
+if ($PauseOnExit) {
+    Write-Host ''
+    Read-Host 'Press Enter to close this elevated window' | Out-Null
+}

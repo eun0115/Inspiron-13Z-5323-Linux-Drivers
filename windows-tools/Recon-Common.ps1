@@ -19,6 +19,18 @@ function Test-IsAdministrator {
     }
 }
 
+function Assert-Administrator {
+    [CmdletBinding()]
+    param(
+        [string]$ScriptName = 'This script'
+    )
+    if (-not (Test-IsAdministrator)) {
+        Write-Host "ERROR: $ScriptName MUST be run as Administrator." -ForegroundColor Red
+        Write-Host 'Please right-click Windows PowerShell -> "Run as administrator" and try again.' -ForegroundColor Yellow
+        exit 1
+    }
+}
+
 function Get-SafeCimOrWmi {
     [CmdletBinding()]
     param(

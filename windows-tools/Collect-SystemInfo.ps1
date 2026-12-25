@@ -22,6 +22,7 @@ param(
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'Recon-Common.ps1')
 
+Assert-Administrator -ScriptName 'Collect-SystemInfo.ps1'
 $OutputRoot = Initialize-ReconOutputTree -OutputRoot $OutputRoot
 Assert-Dell5323Target -OutputRoot $OutputRoot -Force:$Force
 

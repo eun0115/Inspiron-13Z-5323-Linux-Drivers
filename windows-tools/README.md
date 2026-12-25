@@ -8,14 +8,19 @@ This read-only PowerShell toolkit collects the complete hardware reference datab
 
 ## Scripts Included
 
+> [!IMPORTANT]
+> **Administrator privileges are strictly enforced before any collection starts.**
+> - `Collect-All.ps1` automatically requests UAC elevation (`RunAs`) if launched from a standard prompt, and aborts immediately without writing anything if elevation is declined (or if `-NoElevate` is passed).
+> - All five individual `Collect-*.ps1` scripts call `Assert-Administrator` at startup and exit with code `1` if not running elevated.
+
 | Script | Purpose | Requires Admin? |
 | :--- | :--- | :--- |
-| `Collect-All.ps1` | Master runner: executes all 5 scripts, generates SHA-256 checksums, and builds `Inspiron-13Z-5323-Hardware-Dump.zip` | **Yes (Recommended)** |
-| `Collect-SystemInfo.ps1` | System, motherboard, BIOS (A18), CPU, raw binary ACPI tables (`DSDT`/`SSDT`/`FADT`/etc.), and `root\WMI` schemas | Optional (read-only) |
-| `Collect-DeviceIDs.ps1` | Complete PnP device IDs, Hardware IDs, Compatible IDs, `Get-PnpDeviceProperty`, filtered for Alps, Cirrus, Buttons, ACPI/EC/PCI/USB/SMBus | Optional (more properties with Admin) |
-| `Collect-Hardware.ps1` | `Win32_SystemDriver`, services, running Alps/MaxxAudio/QuickSet processes, installed runtime inventories, `.mps` presets, hardware Event Viewer logs | Recommended (for operational PnP logs) |
-| `Collect-Drivers.ps1` | `pnputil` driver export (with Windows 7/8 `DriverStore` fallback), copies local Dell driver directories preserving filenames/structure, records versions & digital signatures | **Yes** (for `pnputil /export-driver *`) |
-| `Collect-Registry.ps1` | Strictly read-only `reg export` of ACPI, Enum, Audio/Mouse/Keyboard Class, `MMDevices\Audio` (APO/MaxxAudio bindings), Alps, Cirrus, Waves, Dell, and driver Services | **Yes** (for `MMDevices` & `Enum` keys) |
+| `Collect-All.ps1` | Master runner: verifies Admin (auto-prompts UAC if needed), executes all 5 scripts, generates SHA-256 checksums, and builds `Inspiron-13Z-5323-Hardware-Dump.zip` | **Yes (Enforced + Auto-UAC)** |
+| `Collect-SystemInfo.ps1` | System, motherboard, BIOS (A18), CPU, raw binary ACPI tables (`DSDT`/`SSDT`/`FADT`/etc.), and `root\WMI` schemas | **Yes (Enforced)** |
+| `Collect-DeviceIDs.ps1` | Complete PnP device IDs, Hardware IDs, Compatible IDs, `Get-PnpDeviceProperty`, filtered for Alps, Cirrus, Buttons, ACPI/EC/PCI/USB/SMBus | **Yes (Enforced)** |
+| `Collect-Hardware.ps1` | `Win32_SystemDriver`, services, running Alps/MaxxAudio/QuickSet processes, installed runtime inventories, `.mps` presets, hardware Event Viewer logs | **Yes (Enforced)** |
+| `Collect-Drivers.ps1` | `pnputil` driver export (with Windows 7/8 `DriverStore` fallback), copies local Dell driver directories preserving filenames/structure, records versions & digital signatures | **Yes (Enforced)** |
+| `Collect-Registry.ps1` | Strictly read-only `reg export` of ACPI, Enum, Audio/Mouse/Keyboard Class, `MMDevices\Audio` (APO/MaxxAudio bindings), Alps, Cirrus, Waves, Dell, and driver Services | **Yes (Enforced)** |
 | `Recon-Common.ps1` | Shared read-only helper library sourced by the scripts above | N/A |
 
 ## Safety & Privacy Guarantees
