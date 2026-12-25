@@ -1,0 +1,610 @@
+================================================================
+Dell Inspiron 13z 5323 - Unified Linux Baseline Hardware Probe
+Date   : 2026-12-25T10:12:32+08:00
+Kernel : Linux gian-Inspiron5323 7.0.0-56-generic #56-Ubuntu SMP PREEMPT_DYNAMIC Mon Dec  7 15:38:14 UTC 2026 x86_64 GNU/Linux
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+VERSION_ID="26.04"
+================================================================
+
+=== [SYSTEM] DMI Identity ===
+  sys_vendor: Dell Inc.         
+  product_name: Inspiron 5323
+  bios_version: A18
+  bios_date: 09/25/2013
+  board_name: 0J4MPR
+
+=== [PROJECT A] Alps Touchpad (ACPI\DLL055B / PS/2) ===
+  ACPI Node: /sys/bus/acpi/devices/DLL055B:00
+    hid: DLL055B
+    path: \_SB_.PCI0.LPCB.PS2M
+    status: 15
+    modalias: acpi:DLL055B:PNP0F13:
+--- dmesg (alps / psmouse / serio / i8042) ---
+[    0.628543] i8042: PNP: PS/2 Controller [PNP0303:PS2K,PNP0f13:PS2M] at 0x60,0x64 irq 1,12
+[    0.630830] serio: i8042 KBD port at 0x60,0x64 irq 1
+[    0.630843] serio: i8042 AUX port at 0x60,0x64 irq 12
+[    0.632692] input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input4
+[    3.811496] input: AlpsPS/2 ALPS GlidePoint as /devices/platform/i8042/serio1/input/input6
+[  184.242957] atkbd serio0: Unknown key pressed (translated set 2, code 0x60 on isa0060/serio0).
+[  184.242970] atkbd serio0: Use 'setkeycodes 60 <keycode>' to make it known.
+--- serio bus ---
+  /sys/bus/serio/devices/serio0:
+    description: i8042 KBD port
+    modalias: serio:ty06pr00id00ex00
+  /sys/bus/serio/devices/serio1:
+    description: i8042 AUX port
+    protocol: AlpsPS/2
+    modalias: serio:ty01pr00id00ex00
+    resolution: 200
+    rate: 100
+--- /proc/bus/input/devices (Touchpad / Keyboard / Dell / WMI) ---
+I: Bus=0011 Vendor=0001 Product=0001 Version=ab83
+N: Name="AT Translated Set 2 keyboard"
+P: Phys=isa0060/serio0/input0
+S: Sysfs=/devices/platform/i8042/serio0/input/input4
+U: Uniq=
+H: Handlers=sysrq kbd event4 leds 
+B: PROP=0
+B: EV=120013
+B: KEY=2000000000000000 0 40000 0 0 0 0 11100f02902007 f780307cfb10f001 feffffdfffcfffff fffffffffffffffe
+B: MSC=10
+B: LED=7
+
+I: Bus=0011 Vendor=0002 Product=0008 Version=0500
+N: Name="AlpsPS/2 ALPS GlidePoint"
+P: Phys=isa0060/serio1/input0
+S: Sysfs=/devices/platform/i8042/serio1/input/input6
+U: Uniq=
+H: Handlers=mouse0 event5 
+B: PROP=9
+B: EV=b
+B: KEY=e420 70000 0 0 0 0
+B: ABS=260800001000003
+
+I: Bus=0019 Vendor=0000 Product=0000 Version=0000
+N: Name="Quickstart Button 1"
+P: Phys=quickstart/input1
+S: Sysfs=/devices/pci0000:00/0000:00:1f.0/PNP0C32:00/input/input7
+U: Uniq=
+H: Handlers=kbd event6 
+B: PROP=0
+B: EV=13
+B: KEY=1000000000000 0 0 0
+B: MSC=10
+
+I: Bus=0019 Vendor=0000 Product=0000 Version=0000
+N: Name="Quickstart Button 2"
+P: Phys=quickstart/input2
+S: Sysfs=/devices/pci0000:00/0000:00:1f.0/PNP0C32:01/input/input8
+U: Uniq=
+H: Handlers=kbd event7 
+B: PROP=0
+B: EV=13
+B: KEY=1000000000000 0 0 0
+B: MSC=10
+
+I: Bus=0019 Vendor=0000 Product=0000 Version=0000
+N: Name="Dell WMI hotkeys"
+P: Phys=
+S: Sysfs=/devices/platform/PNP0C14:00/wmi_bus/wmi_bus-PNP0C14:00/9DBB5994-A997-11DA-B012-B622A1EF5492/input/input9
+U: Uniq=
+H: Handlers=rfkill kbd event8 
+B: PROP=0
+B: EV=13
+B: KEY=c0000 0 0 800000000000 0 0 101500b00000c00 200300000 2000000000000 0
+B: MSC=10
+
+--- libinput list-devices ---
+  (libinput-tools not installed; optional: sudo apt install libinput-tools)
+
+=== [PROJECT B] Cirrus Logic CS4213 Audio & PipeWire ===
+00:1b.0 Audio device [0403]: Intel Corporation 7 Series/C216 Chipset Family High Definition Audio Controller [8086:1e20] (rev 04)
+	Subsystem: Dell Device [1028:055b]
+	Kernel driver in use: snd_hda_intel
+	Kernel modules: snd_hda_intel
+--- /proc/asound/cards ---
+ 0 [PCH            ]: HDA-Intel - HDA Intel PCH
+                      HDA Intel PCH at 0xd0610000 irq 29
+--- aplay -l / arecord -l ---
+**** List of PLAYBACK Hardware Devices ****
+card 0: PCH [HDA Intel PCH], device 0: CS4213 Analog [CS4213 Analog]
+  Subdevices: 0/1
+  Subdevice #0: subdevice #0
+card 0: PCH [HDA Intel PCH], device 3: HDMI 0 [HDMI 0]
+  Subdevices: 1/1
+  Subdevice #0: subdevice #0
+**** List of CAPTURE Hardware Devices ****
+card 0: PCH [HDA Intel PCH], device 0: CS4213 Analog [CS4213 Analog]
+  Subdevices: 1/1
+  Subdevice #0: subdevice #0
+--- dmesg (snd / hda / cirrus / cs42) ---
+[   10.714393] snd_hda_intel 0000:00:1b.0: bound 0000:00:02.0 (ops intel_audio_component_bind_ops [i915])
+[   10.808989] snd_hda_codec_cs421x hdaudioC0D0: autoconfig for CS4213: line_outs=1 (0x5/0x0/0x0/0x0/0x0) type:speaker
+[   10.809007] snd_hda_codec_cs421x hdaudioC0D0:    speaker_outs=0 (0x0/0x0/0x0/0x0/0x0)
+[   10.809015] snd_hda_codec_cs421x hdaudioC0D0:    hp_outs=1 (0x4/0x0/0x0/0x0/0x0)
+[   10.809022] snd_hda_codec_cs421x hdaudioC0D0:    mono: mono_out=0x0
+[   10.809026] snd_hda_codec_cs421x hdaudioC0D0:    inputs:
+[   10.809032] snd_hda_codec_cs421x hdaudioC0D0:      Mic=0x6
+[   10.809037] snd_hda_codec_cs421x hdaudioC0D0:      Internal Mic=0x8
+[   11.088172] input: HDA Intel PCH Mic as /devices/pci0000:00/0000:00:1b.0/sound/card0/input11
+[   11.088354] input: HDA Intel PCH Headphone as /devices/pci0000:00/0000:00:1b.0/sound/card0/input12
+[   11.088544] input: HDA Intel PCH HDMI/DP,pcm=3 as /devices/pci0000:00/0000:00:1b.0/sound/card0/input13
+--- /proc/asound/card*/codec#* ---
+>>> /proc/asound/card0/codec#0 <<<
+Codec: Cirrus Logic CS4213
+Address: 0
+AFG Function Id: 0x1 (unsol 1)
+Vendor Id: 0x10134213
+Subsystem Id: 0x1028055b
+Revision Id: 0x100100
+No Modem Function Group found
+Default PCM:
+    rates [0x0]:
+    bits [0x0]:
+    formats [0x0]:
+Default Amp-In caps: N/A
+Default Amp-Out caps: N/A
+State of AFG node 0x01:
+  Power states:  D0 D3 D3cold S3D3cold CLKSTOP EPSS
+  Power: setting=D0, actual=D0
+GPIO: io=2, o=0, i=0, unsolicited=1, wake=1
+  IO[0]: enable=0, dir=0, wake=0, sticky=0, data=0, unsol=0
+  IO[1]: enable=0, dir=0, wake=0, sticky=0, data=0, unsol=0
+Node 0x02 [Audio Output] wcaps 0xb041d: Stereo Amp-Out
+  Control: name="Line Out Playback Volume", index=0, device=0
+    ControlAmp: chs=3, dir=Out, idx=0, ofs=0
+  Control: name="Line Out Playback Switch", index=0, device=0
+    ControlAmp: chs=3, dir=Out, idx=0, ofs=0
+  Device: name="CS4213 Analog", type="Audio", device=0
+  Amp-Out caps: ofs=0x73, nsteps=0x7f, stepsize=0x01, mute=1
+  Amp-Out vals:  [0x44 0x44]
+  Converter: stream=5, channel=0
+  PCM:
+    rates [0x560]: 44100 48000 96000 192000
+    bits [0xe]: 16 20 24
+    formats [0x1]: PCM
+  Power states:  D0 D3 EPSS
+  Power: setting=D0, actual=D0
+  Delay: 11 samples
+Node 0x03 [Audio Input] wcaps 0x1b051b: Stereo Amp-In
+  Control: name="Capture Volume", index=0, device=0
+    ControlAmp: chs=3, dir=In, idx=2, ofs=0
+  Control: name="Capture Switch", index=0, device=0
+    ControlAmp: chs=3, dir=In, idx=2, ofs=0
+  Device: name="CS4213 Analog", type="Audio", device=0
+  Amp-In caps: ofs=0x33, nsteps=0x3f, stepsize=0x03, mute=1
+  Amp-In vals:  [0x3f 0x3f] [0x3f 0x3f] [0x3f 0x3f]
+  Converter: stream=0, channel=0
+  SDI-Select: 0
+  PCM:
+    rates [0x160]: 44100 48000 96000
+    bits [0xe]: 16 20 24
+    formats [0x1]: PCM
+  Power states:  D0 D3 EPSS
+  Power: setting=D3, actual=D3
+  Delay: 11 samples
+  Connection: 3
+     0x06 0x07 0x08*
+Node 0x04 [Pin Complex] wcaps 0x410581: Stereo
+  Pincap 0x0000001c: OUT HP Detect
+  Pin Default 0x0421101f: [Jack] HP Out at Ext Right
+    Conn = 1/8, Color = Black
+    DefAssociation = 0x1, Sequence = 0xf
+  Pin-ctls: 0xc0: OUT HP
+  Unsolicited: tag=01, enabled=1
+  Power states:  D0 D3 EPSS
+  Power: setting=D3, actual=D3
+  Delay: 1 samples
+  Connection: 1
+     0x02
+Node 0x05 [Pin Complex] wcaps 0x420581: Stereo
+  Pincap 0x00000050: OUT Balanced
+  Pin Default 0x90170010: [Fixed] Speaker at Int N/A
+    Conn = Analog, Color = Unknown
+    DefAssociation = 0x1, Sequence = 0x0
+  Pin-ctls: 0x40: OUT
+  Unsolicited: tag=00, enabled=0
+  Power states:  D0 D3 EPSS
+  Power: setting=D0, actual=D0
+  Delay: 2 samples
+  Connection: 1
+     0x02
+Node 0x06 [Pin Complex] wcaps 0x41048b: Stereo Amp-In
+  Control: name="Mic Boost Volume", index=0, device=0
+    ControlAmp: chs=3, dir=In, idx=0, ofs=0
+  Amp-In caps: ofs=0x00, nsteps=0x03, stepsize=0x27, mute=0
+  Amp-In vals:  [0x00 0x00]
+  Pincap 0x00001724: IN Detect
+    Vref caps: HIZ 50 GRD 80
+  Pin Default 0x04a1103e: [Jack] Mic at Ext Right
+    Conn = 1/8, Color = Black
+    DefAssociation = 0x3, Sequence = 0xe
+  Pin-ctls: 0x24: IN VREF_80
+  Unsolicited: tag=02, enabled=1
+  Power states:  D0 D3 EPSS
+  Power: setting=D3, actual=D3
+  Delay: 1 samples
+Node 0x07 [Pin Complex] wcaps 0x41040a: Mono Amp-In
+  Amp-In caps: ofs=0x00, nsteps=0x03, stepsize=0x27, mute=0
+  Amp-In vals:  [0x00]
+  Pincap 0x00001720: IN
+    Vref caps: HIZ 50 GRD 80
+  Pin Default 0x40f000f0: [N/A] Other at Ext N/A
+    Conn = Unknown, Color = Unknown
+    DefAssociation = 0xf, Sequence = 0x0
+  Pin-ctls: 0x00: VREF_HIZ
+  Power states:  D0 D3 EPSS
+  Power: setting=D3, actual=D3
+  Delay: 1 samples
+Node 0x08 [Pin Complex] wcaps 0x41040b: Stereo Amp-In
+  Control: name="Internal Mic Boost Volume", index=0, device=0
+    ControlAmp: chs=3, dir=In, idx=0, ofs=0
+  Amp-In caps: ofs=0x00, nsteps=0x02, stepsize=0x27, mute=0
+  Amp-In vals:  [0x02 0x02]
+  Pincap 0x00000020: IN
+  Pin Default 0x90a60030: [Fixed] Mic at Int N/A
+    Conn = Digital, Color = Unknown
+    DefAssociation = 0x3, Sequence = 0x0
+  Pin-ctls: 0x20: IN
+  Power states:  D0 D3 EPSS
+  Power: setting=D3, actual=D3
+  Delay: 1 samples
+Node 0x09 [Vendor Defined Widget] wcaps 0xf00040: Mono
+  Processing caps: benign=0, ncoeff=38
+Node 0x0a [Beep Generator Widget] wcaps 0x700000: Mono
+
+>>> /proc/asound/card0/codec#3 <<<
+Codec: Intel PantherPoint HDMI
+Address: 3
+AFG Function Id: 0x1 (unsol 0)
+Vendor Id: 0x80862806
+Subsystem Id: 0x80860101
+Revision Id: 0x100000
+No Modem Function Group found
+Default PCM:
+    rates [0x0]:
+    bits [0x0]:
+    formats [0x0]:
+Default Amp-In caps: N/A
+Default Amp-Out caps: N/A
+State of AFG node 0x01:
+  Power states:  D0 D3 CLKSTOP EPSS
+  Power: setting=D0, actual=D0, Clock-stop-OK
+GPIO: io=0, o=0, i=0, unsolicited=0, wake=0
+Node 0x02 [Audio Output] wcaps 0x6611: 8-Channels Digital
+  Converter: stream=0, channel=0
+  Digital: Enabled
+  Digital category: 0x0
+  IEC Coding Type: 0x0
+  PCM:
+    rates [0x7f0]: 32000 44100 48000 88200 96000 176400 192000
+    bits [0x1e]: 16 20 24 32
+    formats [0x5]: PCM AC3
+  Power states:  D0 D3 EPSS
+  Power: setting=D0, actual=D0
+Node 0x03 [Audio Output] wcaps 0x6611: 8-Channels Digital
+  Converter: stream=0, channel=0
+  Digital: Enabled
+  Digital category: 0x0
+  IEC Coding Type: 0x0
+  PCM:
+    rates [0x7f0]: 32000 44100 48000 88200 96000 176400 192000
+    bits [0x1e]: 16 20 24 32
+    formats [0x5]: PCM AC3
+  Power states:  D0 D3 EPSS
+  Power: setting=D0, actual=D0
+Node 0x04 [Audio Output] wcaps 0x6611: 8-Channels Digital
+  Converter: stream=0, channel=0
+  Digital: Enabled
+  Digital category: 0x0
+  IEC Coding Type: 0x0
+  PCM:
+    rates [0x7f0]: 32000 44100 48000 88200 96000 176400 192000
+    bits [0x1e]: 16 20 24 32
+    formats [0x5]: PCM AC3
+  Power states:  D0 D3 EPSS
+  Power: setting=D0, actual=D0
+Node 0x05 [Pin Complex] wcaps 0x40778d: 8-Channels Digital Amp-Out CP
+  Amp-Out caps: ofs=0x00, nsteps=0x00, stepsize=0x00, mute=1
+  Amp-Out vals:  [0x00 0x00]
+  Pincap 0x09000094: OUT Detect HBR HDMI DP
+  Pin Default 0x18560010: [Jack] Digital Out at Int HDMI
+    Conn = Digital, Color = Unknown
+    DefAssociation = 0x1, Sequence = 0x0
+  Pin-ctls: 0x40: OUT
+  Unsolicited: tag=00, enabled=0
+  Power states:  D0 D3 EPSS
+  Power: setting=D0, actual=D0
+  Connection: 1
+     0x02
+Node 0x06 [Pin Complex] wcaps 0x40778d: 8-Channels Digital Amp-Out CP
+  Amp-Out caps: ofs=0x00, nsteps=0x00, stepsize=0x00, mute=1
+  Amp-Out vals:  [0x00 0x80]
+  Pincap 0x09000094: OUT Detect HBR HDMI DP
+  Pin Default 0x58560020: [N/A] Digital Out at Int HDMI
+    Conn = Digital, Color = Unknown
+    DefAssociation = 0x2, Sequence = 0x0
+  Pin-ctls: 0x40: OUT
+  Unsolicited: tag=00, enabled=0
+  Power states:  D0 D3 EPSS
+  Power: setting=D0, actual=D0
+  Connection: 1
+     0x03
+Node 0x07 [Pin Complex] wcaps 0x40778d: 8-Channels Digital Amp-Out CP
+  Amp-Out caps: ofs=0x00, nsteps=0x00, stepsize=0x00, mute=1
+  Amp-Out vals:  [0x00 0x80]
+  Pincap 0x09000094: OUT Detect HBR HDMI DP
+  Pin Default 0x58560030: [N/A] Digital Out at Int HDMI
+    Conn = Digital, Color = Unknown
+    DefAssociation = 0x3, Sequence = 0x0
+  Pin-ctls: 0x40: OUT
+  Unsolicited: tag=00, enabled=0
+  Power states:  D0 D3 EPSS
+  Power: setting=D0, actual=D0
+  Connection: 1
+     0x04
+Node 0x08 [Vendor Defined Widget] wcaps 0xf00000: Mono
+
+--- PipeWire / PulseAudio status ---
+PipeWire 'pipewire-0' [1.6.2, eun0115@gian-Inspiron5323, cookie:1301874643]
+ └─ Clients:
+        33. WirePlumber                         [1.6.2, eun0115@gian-Inspiron5323, pid:6941]
+        38. WirePlumber [export]                [1.6.2, eun0115@gian-Inspiron5323, pid:6941]
+        39. pipewire                            [1.6.2, eun0115@gian-Inspiron5323, pid:6944]
+        62. GNOME Volume Control Media Keys     [1.6.2, eun0115@gian-Inspiron5323, pid:7652]
+        63. gnome-shell                         [1.6.2, eun0115@gian-Inspiron5323, pid:7507]
+        64. GNOME Shell Volume Control          [1.6.2, eun0115@gian-Inspiron5323, pid:7507]
+        65. xdg-desktop-portal                  [1.6.2, eun0115@gian-Inspiron5323, pid:7925]
+        66. Mutter                              [1.6.2, eun0115@gian-Inspiron5323, pid:7507]
+        77. wpctl                               [1.6.2, eun0115@gian-Inspiron5323, pid:11160]
+
+Audio
+ ├─ Devices:
+ │      51. Built-in Audio                      [alsa]
+ │  
+ ├─ Sinks:
+ │  *   57. Built-in Audio Analog Stereo        [vol: 0.40]
+ │  
+ ├─ Sources:
+ │  *   58. Built-in Audio Analog Stereo        [vol: 1.00]
+ │  
+ ├─ Filters:
+ │  
+ └─ Streams:
+
+Video
+ ├─ Devices:
+ │      52. Laptop_Integrated_Webcam_HD         [v4l2]
+ │      53. Laptop_Integrated_Webcam_HD         [v4l2]
+ │  
+ ├─ Sinks:
+ │  
+ ├─ Sources:
+ │  *   60. Laptop_Integrated_Webcam_HD (V4L2) 
+ │  
+ ├─ Filters:
+ │  
+ └─ Streams:
+
+Settings
+ └─ Default Configured Devices:
+
+=== [PROJECT C] Dedicated Physical Buttons (ACPI PNP0C32 & WMI) ===
+  /sys/bus/acpi/devices/PNP0C32:00:
+    hid: PNP0C32
+    uid: 1
+    path: \_SB_.PCI0.LPCB.MBT1
+    modalias: acpi:PNP0C32:
+  /sys/bus/acpi/devices/PNP0C32:01:
+    hid: PNP0C32
+    path: \_SB_.PCI0.LPCB.MBT_
+    modalias: acpi:PNP0C32:
+  /sys/bus/acpi/devices/PNP0C14:00:
+    hid: PNP0C14
+    uid: 0
+    path: \_SB_.AMW0
+    modalias: acpi:PNP0C14:
+--- lsmod (dell / wmi / quickstart / button) ---
+dell_laptop            40960  0
+dell_wmi               28672  1 dell_laptop
+dell_smbios            36864  2 dell_wmi,dell_laptop
+dcdbas                 24576  1 dell_smbios
+dell_smm_hwmon         36864  0
+dell_wmi_descriptor    20480  2 dell_wmi,dell_smbios
+wmi_bmof               12288  0
+quickstart             12288  0
+sparse_keymap          12288  2 dell_wmi,quickstart
+snd_rawmidi            57344  1 snd_seq_midi
+snd_seq_device         16384  3 snd_seq,snd_seq_midi,snd_rawmidi
+snd                   147456  17 snd_hda_codec_generic,snd_seq,snd_seq_device,snd_hda_codec_hdmi,snd_hwdep,snd_hda_intel,snd_hda_codec,snd_timer,snd_pcm,snd_rawmidi
+video                  81920  3 dell_wmi,dell_laptop,i915
+wmi                    36864  6 video,dell_wmi,wmi_bmof,dell_smm_hwmon,dell_smbios,dell_wmi_descriptor
+
+=== [PROJECT C] Live 20s dmesg Capture (Button 1 -> Button 2 -> Button 3) ===
+[Fri Dec 25 10:01:36 2026] BIOS-e820: [mem 0x00000000baeef000-0x00000000baf9efff]  ACPI NVS
+[Fri Dec 25 10:01:36 2026] BIOS-e820: [mem 0x00000000baf9f000-0x00000000baffefff]  ACPI data
+[Fri Dec 25 10:01:36 2026] efi: ACPI=0xbaffe000 ACPI 2.0=0xbaffe014 SMBIOS=0xbac02000 MOKvar=0xb8a72000 INITRD=0xa7af5898 
+[Fri Dec 25 10:01:36 2026] DMI: Dell Inc.          Inspiron 5323/0J4MPR, BIOS A18 09/25/2013
+[Fri Dec 25 10:01:36 2026] ACPI: Early table checksum verification disabled
+[Fri Dec 25 10:01:36 2026] ACPI: RSDP 0x00000000BAFFE014 000024 (v02 DELL  )
+[Fri Dec 25 10:01:36 2026] ACPI: XSDT 0x00000000BAFFE170 0000A4 (v01 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: FACP 0x00000000BAFE3000 00010C (v05 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: DSDT 0x00000000BAFF1000 00A05C (v02 DELL   IVB-CPT  00000000 INTL 20061109)
+[Fri Dec 25 10:01:36 2026] ACPI: FACS 0x00000000BAF7C000 000040
+[Fri Dec 25 10:01:36 2026] ACPI: SLIC 0x00000000BAFFD000 000176 (v01 DELL   QA09     00000002 LOHR 00000001)
+[Fri Dec 25 10:01:36 2026] ACPI: SSDT 0x00000000BAFFC000 000166 (v01 DELL   PtidDevc 00001000 INTL 20061109)
+[Fri Dec 25 10:01:36 2026] ACPI: ASF! 0x00000000BAFF0000 0000A5 (v32 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: HPET 0x00000000BAFED000 000038 (v01 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: APIC 0x00000000BAFEC000 000098 (v01 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: MCFG 0x00000000BAFEB000 00003C (v01 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: FPDT 0x00000000BAFEA000 000064 (v01 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: SSDT 0x00000000BAFE9000 0008E4 (v01 PmRef  Cpu0Ist  00003000 INTL 20061109)
+[Fri Dec 25 10:01:36 2026] ACPI: SSDT 0x00000000BAFE8000 000A92 (v01 PmRef  CpuPm    00003000 INTL 20061109)
+[Fri Dec 25 10:01:36 2026] ACPI: UEFI 0x00000000BAFE7000 00003E (v01 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: UEFI 0x00000000BAFE6000 000042 (v01 PTL    COMBUF   00000001 PTL  00000001)
+[Fri Dec 25 10:01:36 2026] ACPI: MSDM 0x00000000BAFE5000 000055 (v03 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: UEFI 0x00000000BAFE2000 00027E (v01 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: BGRT 0x00000000BAFE1000 000038 (v00 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: DBG2 0x00000000BAFE0000 000070 (v00 DELL   QA09     00000002 LOHR 00000002)
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving FACP table memory at [mem 0xbafe3000-0xbafe310b]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving DSDT table memory at [mem 0xbaff1000-0xbaffb05b]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving FACS table memory at [mem 0xbaf7c000-0xbaf7c03f]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving SLIC table memory at [mem 0xbaffd000-0xbaffd175]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving SSDT table memory at [mem 0xbaffc000-0xbaffc165]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving ASF! table memory at [mem 0xbaff0000-0xbaff00a4]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving HPET table memory at [mem 0xbafed000-0xbafed037]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving APIC table memory at [mem 0xbafec000-0xbafec097]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving MCFG table memory at [mem 0xbafeb000-0xbafeb03b]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving FPDT table memory at [mem 0xbafea000-0xbafea063]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving SSDT table memory at [mem 0xbafe9000-0xbafe98e3]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving SSDT table memory at [mem 0xbafe8000-0xbafe8a91]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving UEFI table memory at [mem 0xbafe7000-0xbafe703d]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving UEFI table memory at [mem 0xbafe6000-0xbafe6041]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving MSDM table memory at [mem 0xbafe5000-0xbafe5054]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving UEFI table memory at [mem 0xbafe2000-0xbafe227d]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving BGRT table memory at [mem 0xbafe1000-0xbafe1037]
+[Fri Dec 25 10:01:36 2026] ACPI: Reserving DBG2 table memory at [mem 0xbafe0000-0xbafe006f]
+[Fri Dec 25 10:01:36 2026] ACPI: PM-Timer IO Port: 0x408
+[Fri Dec 25 10:01:36 2026] ACPI: LAPIC_NMI (acpi_id[0x00] high edge lint[0x1])
+[Fri Dec 25 10:01:36 2026] ACPI: LAPIC_NMI (acpi_id[0x01] high edge lint[0x1])
+[Fri Dec 25 10:01:36 2026] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+[Fri Dec 25 10:01:36 2026] ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+[Fri Dec 25 10:01:36 2026] ACPI: Using ACPI (MADT) for SMP configuration information
+[Fri Dec 25 10:01:36 2026] ACPI: HPET id: 0x8086a301 base: 0xfed00000
+[Fri Dec 25 10:01:37 2026] ACPI: Core revision 20251212
+[Fri Dec 25 10:01:37 2026] ACPI: PM: Registering ACPI NVS region [mem 0xbaeef000-0xbaf9efff] (720896 bytes)
+[Fri Dec 25 10:01:37 2026] acpiphp: ACPI Hot Plug PCI Controller Driver version: 0.5
+[Fri Dec 25 10:01:37 2026] ACPI: Added _OSI(Module Device)
+[Fri Dec 25 10:01:37 2026] ACPI: Added _OSI(Processor Device)
+[Fri Dec 25 10:01:37 2026] ACPI: Added _OSI(Processor Aggregator Device)
+[Fri Dec 25 10:01:37 2026] ACPI: 4 ACPI AML tables successfully acquired and loaded
+[Fri Dec 25 10:01:37 2026] ACPI: [Firmware Bug]: BIOS _OSI(Linux) query ignored
+[Fri Dec 25 10:01:37 2026] ACPI: \_SB_: platform _OSC: OS support mask [006e7eff]
+[Fri Dec 25 10:01:37 2026] ACPI: Dynamic OEM Table Load:
+[Fri Dec 25 10:01:37 2026] ACPI: SSDT 0xFFFF8BFB40FEA000 00083B (v01 PmRef  Cpu0Cst  00003001 INTL 20061109)
+[Fri Dec 25 10:01:37 2026] ACPI: Dynamic OEM Table Load:
+[Fri Dec 25 10:01:37 2026] ACPI: SSDT 0xFFFF8BFB40FF9C00 000303 (v01 PmRef  ApIst    00003000 INTL 20061109)
+[Fri Dec 25 10:01:37 2026] ACPI: Dynamic OEM Table Load:
+[Fri Dec 25 10:01:37 2026] ACPI: SSDT 0xFFFF8BFB40D94E00 000119 (v01 PmRef  ApCst    00003000 INTL 20061109)
+[Fri Dec 25 10:01:37 2026] ACPI: EC: EC started
+[Fri Dec 25 10:01:37 2026] ACPI: EC: interrupt blocked
+[Fri Dec 25 10:01:37 2026] ACPI: EC: EC_CMD/EC_SC=0x66, EC_DATA=0x62
+[Fri Dec 25 10:01:37 2026] ACPI: \_SB_.PCI0.LPCB.EC0_: Boot DSDT EC used to handle transactions
+[Fri Dec 25 10:01:37 2026] ACPI: Interpreter enabled
+[Fri Dec 25 10:01:37 2026] ACPI: PM: (supports S0 S3 S4 S5)
+[Fri Dec 25 10:01:37 2026] ACPI: Using IOAPIC for interrupt routing
+[Fri Dec 25 10:01:37 2026] PCI: ECAM [mem 0xf8000000-0xfbffffff] reserved as ACPI motherboard resource
+[Fri Dec 25 10:01:37 2026] PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+[Fri Dec 25 10:01:37 2026] ACPI: Enabled 8 GPEs in block 00 to 3F
+[Fri Dec 25 10:01:37 2026] ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-3e])
+[Fri Dec 25 10:01:37 2026] acpi PNP0A08:00: _OSC: OS supports [ExtendedConfig ASPM ClockPM Segments MSI EDR HPX-Type3]
+[Fri Dec 25 10:01:37 2026] acpi PNP0A08:00: _OSC: OS requested [PCIeHotplug SHPCHotplug PME AER PCIeCapability LTR DPC]
+[Fri Dec 25 10:01:37 2026] acpi PNP0A08:00: _OSC: platform willing to grant [PCIeHotplug SHPCHotplug PME AER PCIeCapability LTR DPC]
+[Fri Dec 25 10:01:37 2026] acpi PNP0A08:00: _OSC: platform retains control of PCIe features (AE_ERROR)
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKA configured for IRQ 11
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKB configured for IRQ 0
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKB disabled
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKC configured for IRQ 0
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKC disabled
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKD configured for IRQ 0
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKD disabled
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKE configured for IRQ 0
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKE disabled
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKF configured for IRQ 0
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKF disabled
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKG configured for IRQ 0
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKG disabled
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKH configured for IRQ 0
+[Fri Dec 25 10:01:37 2026] ACPI: PCI: Interrupt link LNKH disabled
+[Fri Dec 25 10:01:37 2026] ACPI: EC: interrupt unblocked
+[Fri Dec 25 10:01:37 2026] ACPI: EC: event unblocked
+[Fri Dec 25 10:01:37 2026] ACPI: EC: EC_CMD/EC_SC=0x66, EC_DATA=0x62
+[Fri Dec 25 10:01:37 2026] ACPI: EC: GPE=0x17
+[Fri Dec 25 10:01:37 2026] ACPI: \_SB_.PCI0.LPCB.EC0_: Boot DSDT EC initialization complete
+[Fri Dec 25 10:01:37 2026] ACPI: \_SB_.PCI0.LPCB.EC0_: EC: Used to handle transactions and events
+[Fri Dec 25 10:01:37 2026] ACPI: bus type USB registered
+[Fri Dec 25 10:01:37 2026] PCI: Using ACPI for IRQ routing
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x002e-0x002f]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x004e-0x004f]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x0061]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x0063]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x0065]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x0067]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x0068]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x006c]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x0070]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x0080]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x0092]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Skipped [io  0x00b2-0x00b3]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Reserved [io  0x0680-0x069f]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Reserved [io  0x1000-0x1003]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Reserved [io  0x1004-0x1013]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Reserved [io  0xffff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Reserved [io  0x0400-0x0453]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Reserved [io  0x0458-0x047f]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Reserved [io  0x0500-0x057f]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:00: Reserved [io  0x164e-0x164f]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Reserved [mem 0xfed1c000-0xfed1ffff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Reserved [mem 0xfed10000-0xfed17fff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Reserved [mem 0xfed18000-0xfed18fff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Reserved [mem 0xfed19000-0xfed19fff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Could not reserve [mem 0xf8000000-0xfbffffff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Reserved [mem 0xfed20000-0xfed3ffff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Reserved [mem 0xfed90000-0xfed93fff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Reserved [mem 0xfed45000-0xfed8ffff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Reserved [mem 0xff000000-0xffffffff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Reserved [mem 0xfee00000-0xfeefffff]
+[Fri Dec 25 10:01:37 2026] acpi PNP0C02:01: Reserved [mem 0xfffff000-0xffffffff]
+[Fri Dec 25 10:01:37 2026] pnp: PnP ACPI init
+[Fri Dec 25 10:01:37 2026] pnp: PnP ACPI: found 2 devices
+[Fri Dec 25 10:01:37 2026] clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+[Fri Dec 25 10:01:37 2026] ACPI: AC: AC Adapter [ADP0] (on-line)
+[Fri Dec 25 10:01:37 2026] ACPI: button: Power Button [PWRB]
+[Fri Dec 25 10:01:37 2026] ACPI: button: Sleep Button [SLPB]
+[Fri Dec 25 10:01:37 2026] ACPI: button: Lid Switch [LID0]
+[Fri Dec 25 10:01:37 2026] ACPI: button: Power Button [PWRF]
+[Fri Dec 25 10:01:37 2026] acpi LNXTHERM:00: registered as thermal_zone0
+[Fri Dec 25 10:01:37 2026] ACPI: thermal: Thermal Zone [TZ00] (63 C)
+[Fri Dec 25 10:01:37 2026] acpi LNXTHERM:01: registered as thermal_zone1
+[Fri Dec 25 10:01:37 2026] ACPI: thermal: Thermal Zone [TZ01] (63 C)
+[Fri Dec 25 10:01:37 2026] ACPI: battery: Slot [BAT0] (battery present)
+[Fri Dec 25 10:01:37 2026] ACPI: bus type drm_connector registered
+[Fri Dec 25 10:01:37 2026] i8042: PNP: PS/2 Controller [PNP0303:PS2K,PNP0f13:PS2M] at 0x60,0x64 irq 1,12
+[Fri Dec 25 10:01:37 2026] serio: i8042 KBD port at 0x60,0x64 irq 1
+[Fri Dec 25 10:01:37 2026] serio: i8042 AUX port at 0x60,0x64 irq 12
+[Fri Dec 25 10:01:37 2026] input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input4
+[Fri Dec 25 10:01:38 2026] systemd[1]: Hostname set to <gian-Inspiron5323>.
+[Fri Dec 25 10:01:39 2026] wmi_bus wmi_bus-PNP0C14:00: [Firmware Bug]: WQBC data block query control method not found
+[Fri Dec 25 10:01:40 2026] input: AlpsPS/2 ALPS GlidePoint as /devices/platform/i8042/serio1/input/input6
+[Fri Dec 25 10:01:44 2026] ACPI Warning: SystemIO range 0x0000000000000428-0x000000000000042F conflicts with OpRegion 0x0000000000000400-0x000000000000047F (\PMIO) (20251212/utaddress-204)
+[Fri Dec 25 10:01:44 2026] ACPI: OSL: Resource conflict; ACPI support missing from driver?
+[Fri Dec 25 10:01:44 2026] ACPI Warning: SystemIO range 0x0000000000000540-0x000000000000054F conflicts with OpRegion 0x0000000000000500-0x0000000000000563 (\GPIO) (20251212/utaddress-204)
+[Fri Dec 25 10:01:44 2026] ACPI: OSL: Resource conflict; ACPI support missing from driver?
+[Fri Dec 25 10:01:44 2026] ACPI Warning: SystemIO range 0x0000000000000530-0x000000000000053F conflicts with OpRegion 0x0000000000000500-0x0000000000000563 (\GPIO) (20251212/utaddress-204)
+[Fri Dec 25 10:01:44 2026] ACPI: OSL: Resource conflict; ACPI support missing from driver?
+[Fri Dec 25 10:01:44 2026] ACPI Warning: SystemIO range 0x0000000000000500-0x000000000000052F conflicts with OpRegion 0x0000000000000500-0x0000000000000563 (\GPIO) (20251212/utaddress-204)
+[Fri Dec 25 10:01:44 2026] ACPI: OSL: Resource conflict; ACPI support missing from driver?
+[Fri Dec 25 10:01:44 2026] input: Quickstart Button 1 as /devices/pci0000:00/0000:00:1f.0/PNP0C32:00/input/input7
+[Fri Dec 25 10:01:44 2026] input: Quickstart Button 2 as /devices/pci0000:00/0000:00:1f.0/PNP0C32:01/input/input8
+[Fri Dec 25 10:01:46 2026] dcdbas dcdbas: Dell Systems Management Base Driver (version 5.6.0-3.4)
+[Fri Dec 25 10:01:46 2026] input: Dell WMI hotkeys as /devices/platform/PNP0C14:00/wmi_bus/wmi_bus-PNP0C14:00/9DBB5994-A997-11DA-B012-B622A1EF5492/input/input9
+[Fri Dec 25 10:01:46 2026] ACPI: video: Video Device [GFX0] (multi-head: yes  rom: no  post: no)
+[Fri Dec 25 10:01:46 2026] input: Video Bus as /devices/pci0000:00/acpi.video_bus.0/input/input10
+[Fri Dec 25 10:04:40 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe0f0 pressed
+[Fri Dec 25 10:04:40 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe02a pressed
+[Fri Dec 25 10:04:40 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe02b pressed
+[Fri Dec 25 10:04:41 2026] atkbd serio0: Unknown key pressed (translated set 2, code 0x60 on isa0060/serio0).
+[Fri Dec 25 10:04:41 2026] atkbd serio0: Use 'setkeycodes 60 <keycode>' to make it known.
+[Fri Dec 25 10:12:39 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe0f0 pressed
+[Fri Dec 25 10:12:41 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe02a pressed
+[Fri Dec 25 10:12:41 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe02b pressed
+[Fri Dec 25 10:12:44 2026] atkbd serio0: Unknown key pressed (translated set 2, code 0x60 on isa0060/serio0).
+[Fri Dec 25 10:12:44 2026] atkbd serio0: Use 'setkeycodes 60 <keycode>' to make it known.
+[Fri Dec 25 10:12:46 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe0f0 pressed
+[Fri Dec 25 10:12:49 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe02a pressed
+[Fri Dec 25 10:12:49 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe02b pressed
+[Fri Dec 25 10:12:52 2026] atkbd serio0: Unknown key pressed (translated set 2, code 0x60 on isa0060/serio0).
+[Fri Dec 25 10:12:52 2026] atkbd serio0: Use 'setkeycodes 60 <keycode>' to make it known.
+[Fri Dec 25 10:12:54 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe0f0 pressed
+[Fri Dec 25 10:12:57 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe02a pressed
+[Fri Dec 25 10:12:57 2026] dell_wmi: Unknown key with type 0x0000 and code 0xe02b pressed

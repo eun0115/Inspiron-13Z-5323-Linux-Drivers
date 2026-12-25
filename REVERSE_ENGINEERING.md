@@ -133,8 +133,19 @@ All findings in this document are strictly classified as:
 
 ---
 
-## 5. Remaining Verification Checks On First Ubuntu Boot
+## 5. Confirmed Ubuntu 26.04 LTS (Kernel 7.0.0-56-generic) Baseline Probe Results
 
-1. **Alps PS/2 Hardware Signature:** Exact E7/EC bytes reported by `psmouse` (`alps.c`) on Linux boot (`alps-touchpad/scripts/probe-alps.sh`).
-2. **CS4213 HDA Codec Pin Defaults:** Full `/proc/asound/card0/codec#0` dump on Linux boot (`maxxaudio/scripts/probe-audio.sh`).
-3. **Exact Physical-to-Event Mapping for Buttons 1, 2, 3:** Confirm which physical button maps to `MBT1` (`GHID=1`), `MBT_` (`GHID=2`), and the third WMI/scancode event using `dedicated-buttons/scripts/probe-buttons.sh`.
+Captured directly from the physical Dell Inspiron 13z 5323 (`dell5323-linux-baseline-20261225-101232.txt`):
+
+1. **Project A — Alps Touchpad (`[CONFIRMED]`):**
+   - Kernel `psmouse` detects **`AlpsPS/2 ALPS GlidePoint`** (`Bus=0011 Vendor=0002 Product=0008 Version=0500` → **`ALPS_PROTO_V5` Dolphin**).
+   - Capabilities: `PROP=9` (`INPUT_PROP_POINTER` + `INPUT_PROP_SEMI_MT`), `BTN_TOOL_DOUBLETAP`, `BTN_TOOL_TRIPLETAP`, `BTN_TOOL_QUADTAP`, `ABS_X/Y/PRESSURE` + `ABS_MT_SLOT/POSITION_X/POSITION_Y/TRACKING_ID`.
+   - DMI `sys_vendor` has trailing spaces (`Dell Inc.         `), so `libinput` / `udev` DMI globs must use wildcards (`svnDell*Inc.*:pnInspiron*5323*`).
+2. **Project B — Cirrus Logic CS4213 (`[CONFIRMED]`):**
+   - `snd_hda_codec_cs421x` binds cleanly to `0x10134213` (`SUBSYS 0x1028055b`, `Rev 0x100100`) at PCI `0000:00:1b.0`.
+   - Pin defaults confirmed in `/proc/asound/card0/codec#0`: `0x04` HP Out (`0x0421101f`, unsol detect), `0x05` Internal Speaker (`0x90170010`), `0x06` Ext Mic (`0x04a1103e`, `VREF_80`, unsol detect), `0x08` Internal Digital Mic (`0x90a60030`), `0x09` Vendor Widget (`ncoeff=38` — exact target for `CSLFDx64.sys` `InitVerbs`).
+   - PipeWire `1.6.2` + WirePlumber `1.6.2` running cleanly.
+3. **Project C — Three Dedicated Physical Buttons (`[CONFIRMED 1-TO-1 HARDWARE MAPPING]`):**
+   - **Button 1 (Leftmost — Settings / QuickSet mapper):** Emits upstream **`Quickstart Button 1`** (`PNP0C32:00`, `KEY_UNKNOWN=240` on `event6`) **and** `dell_wmi` `0x0000 / 0xe0f0`. Upstream `quickstart` module is already built and loaded by Ubuntu's kernel — **no out-of-tree DKMS module required!**
+   - **Button 2 (Middle — MaxxAudio icon):** Emits **`dell_wmi` `0x0000 / 0xe02a` (press) + `0x0000 / 0xe02b` (release)** (`Unknown key` because `0xe02a`/`0xe02b` are missing from upstream `dell-wmi-base.c`).
+   - **Button 3 (Rightmost — Instant Launch / Mic Mute):** Emits **`atkbd serio0` PS/2 translated set 2 scancode `0x60`** (`isa0060/serio0`) — directly remappable to `KEY_PROG3` via standard upstream `udev` `hwdb` (`KEYBOARD_KEY_60=prog3`)!

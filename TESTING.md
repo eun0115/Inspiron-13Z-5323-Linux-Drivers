@@ -5,7 +5,7 @@
 | Environment | OS / Version | Kernel Version | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | Reference Baseline | Windows 10 IoT Enterprise LTSC (`10.0.19044`, 64-bit) | N/A | Captured (`2026-12-25`) | Dump `Inspiron-13Z-5323-Hardware-Dump_20261225-085111` verified |
-| Linux Target 1 | Ubuntu *(version TBD)* | `TBD` | Pending final Windows button notes | Install only after Phase 0 manual button notes & optional 6.24.14.1 backup |
+| Linux Target 1 | Ubuntu 26.04.1 LTS | `7.0.0-56-generic` | Baseline Probed (`2026-12-25`) | PipeWire `1.6.2`, WirePlumber `1.6.2`, `dell5323-linux-baseline-20261225-101232.txt` |
 
 ## 2. Phase 0 Windows Pre-Flight Checklist
 
