@@ -52,7 +52,17 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk
 
-RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+def get_private_runtime_dir() -> str:
+    xdg = os.environ.get("XDG_RUNTIME_DIR", "")
+    if xdg and os.path.isdir(xdg):
+        return xdg
+    cache = os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache"))
+    fallback = os.path.join(cache, "dell5323-runtime")
+    os.makedirs(fallback, mode=0o700, exist_ok=True)
+    return fallback
+
+
+RUNTIME_DIR = get_private_runtime_dir()
 FIFO_PATH = os.path.join(RUNTIME_DIR, "dell5323-osd.fifo")
 PID_PATH = os.path.join(RUNTIME_DIR, "dell5323-osd.pid")
 

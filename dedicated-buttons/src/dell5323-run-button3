@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
 # dell5323-run-button3 — Ultra-low-latency runner for Dedicated Physical Button 3
-# Pure bash (zero Python startup lag on i3-3217U) bound to KEY_PROG3 / XF86Launch3.
+# Pure bash hot path (zero Python startup on built-ins) bound to KEY_PROG3 / XF86Launch3.
 # Triggers the instant floating Icon OSD (dell5323-osd) matching the configured
-# Instant Launch action, with 650 ms CloseNotification fallback if OSD isn't running.
+# Instant Launch action, with 1.5 s CloseNotification fallback if OSD isn't running.
 set -euo pipefail
 
 USER_CONFIG_PATH="${XDG_CONFIG_HOME:-$HOME/.config}/dell5323-buttons.conf"
 SYSTEM_CONFIG_PATH="/etc/dell5323-buttons.conf"
-RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+
+# Never fall back to world-writable /tmp for predictable runtime files
+if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
+    RUNTIME_DIR="$XDG_RUNTIME_DIR"
+else
+    RUNTIME_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/dell5323-runtime"
+    mkdir -p -m 0700 "$RUNTIME_DIR"
+fi
+
 LOCK_FILE="$RUNTIME_DIR/dell5323-button3.lock"
 STAMP_FILE="$RUNTIME_DIR/dell5323-button3.stamp"
 NID_FILE="$RUNTIME_DIR/dell5323-button3.nid"
@@ -29,7 +37,7 @@ fi
 [ "$now_ms" != "0" ] && printf '%s\n' "$now_ms" > "$STAMP_FILE"
 
 # Instant (<1 ms) floating Icon OSD popup via dell5323-osd FIFO; falls back to
-# 650 ms auto-closing notification only if dell5323-osd is not running.
+# 1.5 s auto-closing notification only if dell5323-osd is not running.
 show_feedback() {
     local icon="$1" label="$2" title="${3:-Instant Launch}"
 
@@ -41,7 +49,6 @@ show_feedback() {
         fi
     fi
 
-    # Fallback: 650 ms auto-closing notification
     local prev_id="" nid=""
     [ -r "$NID_FILE" ] && read -r prev_id < "$NID_FILE" || true
     if command -v notify-send >/dev/null 2>&1; then
@@ -87,6 +94,23 @@ get_action() {
         [ -n "$val" ] && action="$val"
     done
     echo "$action"
+}
+
+# Launch custom user command safely via shlex.split (shell=False, zero bash -c injection)
+launch_custom_safely() {
+    local spec="$1"
+    python3 - "$spec" </dev/null >/dev/null 2>&1 8>&- <<'PYEOF' &
+import shlex, subprocess, sys
+try:
+    argv = shlex.split(sys.argv[1])
+except ValueError:
+    sys.exit(0)
+if argv:
+    try:
+        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+PYEOF
 }
 
 toggle_mic_mute() {
@@ -161,11 +185,11 @@ case "${action,,}" in
         ;;
     xdg-open\ *)
         show_feedback "web-browser-symbolic" "Browser" "Instant Launch"
-        bash -c "$action" </dev/null >/dev/null 2>&1 8>&- &
+        launch_custom_safely "$action"
         ;;
     *)
         cmd_label="$(basename -- "${action%% *}")"
         show_feedback "system-run-symbolic" "$cmd_label" "Instant Launch"
-        bash -c "$action" </dev/null >/dev/null 2>&1 8>&- &
+        launch_custom_safely "$action"
         ;;
 esac
