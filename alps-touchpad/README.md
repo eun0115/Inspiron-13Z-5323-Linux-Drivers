@@ -7,7 +7,8 @@
 - **Windows Reference Driver:** `Apfiltr.sys` `8.1200.101.214` (`A02`), INF section `MouFilter_Inst_W8_Dell_M13_05.ntamd64`
 - **Physical Active Area:** **79 mm × 42 mm** (`ActiveAreaLength = 0x002A004F`)
 - **Resolution:** `1120 × 544` (`0x460 × 0x220`)
-- **Alps Family Indicators:** `PAG1p4_Multi` (Pinnacle AG 1.4) / Dolphin profiles, `PinnacleAG_PacketSize = 9`
+- **Alps Family (Confirmed on Ubuntu 26.04 Kernel 7.0):** `AlpsPS/2 ALPS GlidePoint`, `Version=0500` (**`ALPS_PROTO_V5` Dolphin**), `PROP=9` (semi-MT), `BTN_TOOL_DOUBLETAP` + `TRIPLETAP` + `QUADTAP`
+- **Important DMI Match Note:** Dell BIOS A18 pads `sys_vendor` with trailing spaces (`Dell Inc.         `), so `local-overrides.quirks` uses wildcard globs (`dmi:*svnDell*Inc.*:pnInspiron*5323*`).
 
 ## What This Package Provides
 
