@@ -1,0 +1,29 @@
+# Hardware dumps and proprietary driver binaries (preserve separately, do not commit blobs)
+Inspiron-13Z-5323-Hardware-Dump*/
+*.zip
+*.7z
+*.cab
+*.msi
+*.exe
+*.sys
+*.dll
+*.cat
+*.mps
+
+# Build artifacts
+*.o
+*.ko
+*.mod
+*.mod.c
+*.order
+*.symvers
+.tmp_versions/
+build/
+dist/
+
+# Editor / OS clutter
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
