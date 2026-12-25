@@ -5,16 +5,46 @@ Lightweight, zero-lag Instant Launch floating Icon OSD popup for the
 Dell Inspiron 13z 5323 (replaces slow GNOME text notifications for Button 3).
 
 Architecture:
-  - Resident GTK 3 process (0% CPU when hidden, pure software/2D safe on HD 4000)
+  - Uses XWayland/X11 override-redirect Gtk.WindowType.POPUP so Ubuntu Dock /
+    taskbar / Alt-Tab NEVER show an app icon when Button 3 is pressed, and the
+    pill sits cleanly at bottom-center like Ubuntu's native Volume/Brightness OSD.
+  - Resident GTK 3 process (0% CPU when hidden, pure 2D safe on Ivy Bridge HD 4000)
   - Listens on $XDG_RUNTIME_DIR/dell5323-osd.fifo (<1 ms trigger from bash!)
-  - Shows a sleek translucent dark icon pill matching GNOME's native OSD style
   - Never steals keyboard/mouse focus and auto-hides cleanly in 650 ms
 """
 
 import os
+import shutil
 import signal
 import stat
+import subprocess
 import sys
+
+# Ensure DISPLAY is available from systemd user session before initializing GDK
+if not os.environ.get("DISPLAY") and shutil.which("systemctl"):
+    try:
+        out = subprocess.check_output(
+            ["systemctl", "--user", "show-environment"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=1.0,
+        )
+        for line in out.splitlines():
+            if line.startswith("DISPLAY=") and line.split("=", 1)[1]:
+                os.environ["DISPLAY"] = line.split("=", 1)[1]
+                break
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+# Force X11/XWayland backend so Gtk.WindowType.POPUP uses X11 override-redirect:
+# - NEVER appears in Ubuntu Dock / taskbar / Alt-Tab
+# - Supports exact bottom-center positioning matching native GNOME OSD
+if os.environ.get("DISPLAY"):
+    os.environ["GDK_BACKEND"] = "x11"
+else:
+    # Without XWayland/X11, avoid creating a Wayland xdg_toplevel that flashes in the dock;
+    # exit cleanly so dell5323-run-button3 uses its 650 ms CloseNotification fallback.
+    sys.exit(0)
 
 import gi
 
@@ -36,7 +66,7 @@ box.dell5323-osd-pill {
     background-color: rgba(24, 24, 28, 0.90);
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 20px;
-    padding: 18px 26px;
+    padding: 16px 26px;
 }
 image.dell5323-osd-icon {
     color: #ffffff;
@@ -44,7 +74,7 @@ image.dell5323-osd-icon {
 }
 label.dell5323-osd-label {
     color: #ffffff;
-    font-size: 12pt;
+    font-size: 11.5pt;
     font-weight: 600;
 }
 """
@@ -60,9 +90,9 @@ class InstantLaunchOSD:
                 screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
 
-        self.win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
-        self.win.set_title("Dell 5323 Instant Launch")
-        self.win.set_role("osd")
+        # Gtk.WindowType.POPUP on X11/XWayland -> override-redirect window:
+        # zero taskbar/dock icon, zero focus theft, exact bottom-center placement.
+        self.win = Gtk.Window(type=Gtk.WindowType.POPUP)
         self.win.set_decorated(False)
         self.win.set_resizable(False)
         self.win.set_accept_focus(False)
@@ -71,8 +101,6 @@ class InstantLaunchOSD:
         self.win.set_skip_pager_hint(True)
         self.win.set_keep_above(True)
         self.win.stick()
-        self.win.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
-        self.win.set_position(Gtk.WindowPosition.CENTER)
         self.win.set_app_paintable(True)
         self.win.get_style_context().add_class("dell5323-osd")
 
@@ -81,13 +109,13 @@ class InstantLaunchOSD:
             if visual is not None:
                 self.win.set_visual(visual)
 
-        pill = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        pill = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         pill.set_halign(Gtk.Align.CENTER)
         pill.set_valign(Gtk.Align.CENTER)
         pill.get_style_context().add_class("dell5323-osd-pill")
 
         self.icon_widget = Gtk.Image()
-        self.icon_widget.set_pixel_size(52)
+        self.icon_widget.set_pixel_size(48)
         self.icon_widget.get_style_context().add_class("dell5323-osd-icon")
         pill.pack_start(self.icon_widget, False, False, 0)
 
@@ -98,6 +126,22 @@ class InstantLaunchOSD:
         self.win.add(pill)
         self.hide_timer_id = 0
         self.buf = ""
+
+    def _position_bottom_center(self) -> None:
+        display = Gdk.Display.get_default()
+        if display is None:
+            return
+        mon = display.get_primary_monitor() or display.get_monitor(0)
+        if mon is None:
+            return
+        geo = mon.get_geometry()
+        _min_w, nat_w = self.win.get_preferred_width()
+        _min_h, nat_h = self.win.get_preferred_height()
+        w = max(nat_w, 120)
+        h = max(nat_h, 96)
+        x = geo.x + (geo.width - w) // 2
+        y = geo.y + int(geo.height * 0.78) - (h // 2)
+        self.win.move(x, y)
 
     def _hide(self) -> bool:
         self.hide_timer_id = 0
@@ -110,7 +154,7 @@ class InstantLaunchOSD:
             self.hide_timer_id = 0
 
         self.icon_widget.set_from_icon_name(icon_name or "preferences-system-symbolic", Gtk.IconSize.DIALOG)
-        self.icon_widget.set_pixel_size(52)
+        self.icon_widget.set_pixel_size(48)
 
         if label_text:
             self.label_widget.set_text(label_text)
@@ -121,9 +165,11 @@ class InstantLaunchOSD:
             self.label_widget.set_no_show_all(True)
 
         self.win.resize(1, 1)
+        self._position_bottom_center()
         self.win.show_all()
         if not label_text:
             self.label_widget.hide()
+        self._position_bottom_center()
 
         self.hide_timer_id = GLib.timeout_add(max(250, min(duration_ms, 3000)), self._hide)
 
@@ -142,7 +188,6 @@ class InstantLaunchOSD:
         lines = self.buf.split("\n")
         self.buf = lines.pop()
 
-        # Process latest complete command so rapid bursts stay instantaneous
         latest = None
         for line in lines:
             line = line.strip()
@@ -169,7 +214,6 @@ def setup_fifo() -> int:
             pass
     if not os.path.exists(FIFO_PATH):
         os.mkfifo(FIFO_PATH, 0o600)
-    # Open O_RDWR | O_NONBLOCK so writers never block and EOF never busy-loops
     return os.open(FIFO_PATH, os.O_RDWR | os.O_NONBLOCK)
 
 
