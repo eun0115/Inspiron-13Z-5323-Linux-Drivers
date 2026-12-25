@@ -25,4 +25,13 @@
 | PS/2 `ALPS_PROTO_V5` glide, pressure & tap-to-click | Project A (`alps-touchpad`) | Works with default `psmouse` | **CONFIRMED WORKING (on par with Windows)** — smooth glide, light `8:5` pressure/tap-to-click, 2F scroll, DWT | Complete |
 | CS4213 HDA codec + MaxxAudio 4 DSP loudness | Project B (`maxxaudio`) | Raw speakers sound thin/harsh | **CONFIRMED PERFECT** — `InitVerbs` + `5B_MA4.mps` biquads + `+4.5/+5.5 dB` makeup + unity HW sink | Complete |
 | MaxxAudio 4 live profile switching & floating icon OSD | Project B (`maxxaudio`) | No native switcher | **CONFIRMED PERFECT** — zero-interruption live `pw-cli` switching + shared taskbar-free bottom-center floating icon OSD (`dell5323-osd`) | Complete |
-| Dedicated Physical Buttons 1, 2 & 3 | Project C (`dedicated-buttons`) | Unbound / unmapped | **CONFIRMED WORKING** — all 3 buttons + `!prog3` `force_release` + taskbar-free bottom-center Instant Launch floating icon OSD (`dell5323-osd`) verified | Complete |
+| Dedicated Physical Buttons 1, 2 & 3 | Project C (`dedicated-buttons`) | Unbound / unmapped | **CONFIRMED WORKING** — all 3 buttons + `!prog3` `force_release` + taskbar-free bottom-center Instant Launch floating icon OSD (`dell5323-osd`) + hardened reconnect/security/manifest verified | Complete (`v0.1.0`) |
+
+## 4. Automated Static & Physical Re-Validation (`v0.1.0` / `feature/stability-and-optimization`)
+
+- **Workstation Static & Integration Suite (ASUS TUF Gaming F15 FX506HC):**
+  - Command: `py -3 -u tests/run-audit-tests.py`
+  - Result: **197 passed, 0 failed** (Unix LF checks, Python 3.15 AST & security checks, GNU `bash -n` syntax & security checks, systemd unit validation, PipeWire client/gain-budget checks, DMI/udev/hwdb/firmware checks, and sandboxed `manifest_helper.py` install/reinstall/partial-rollback/full-rollback test).
+- **Physical Hardware Validation (Dell Inspiron 13z 5323, Ubuntu 26.04.1 LTS, Kernel `7.0.0-56-generic`):**
+  - **CONFIRMED WORKING (`2026-12-25`):** Owner verified `feature/stability-and-optimization` end-to-end on the physical Dell Inspiron 13z 5323 (`install-all.sh`, manifest tracking, Project A touchpad, Project B hardened PipeWire client + conservative gain/preamp + 1.5 s floating OSD, and Project C hardened button daemon + `!prog3` + 1.5 s floating OSD all confirmed working).
+

@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
-# dell5323-audio-mode — Ultra-low-latency live Native MaxxAudio 4 DSP mode switcher
+# dell5323-audio-mode — Live Native MaxxAudio 4 DSP mode & preamp controller
 # for the Dell Inspiron 13z 5323 (Cirrus Logic CS4213 + PipeWire filter-chain).
 #
 # Hot path (button clicks): pure bash + cached PipeWire control node ID + single
-# `pw-cli set-param` call (~5 ms total, zero Python startup, zero pw-dump, zero
-# ALSA mixer reconfiguration, zero playback interruption).
+# `pw-cli set-param` call (fast CLI switch execution, zero Python startup, zero
+# pw-dump, zero ALSA mixer reconfiguration, zero playback interruption).
+# Note: Configured PipeWire DSP buffer period is 1024/48000 (~21.33 ms).
 set -euo pipefail
 
 USER_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/dell5323-maxxaudio"
-RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+# Never fall back to world-writable /tmp for predictable runtime files
+if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
+    RUNTIME_DIR="$XDG_RUNTIME_DIR"
+else
+    RUNTIME_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/dell5323-runtime"
+    mkdir -p -m 0700 "$RUNTIME_DIR"
+fi
+
 STATE_FILE="$USER_DIR/current_mode"
+PREAMP_FILE="$USER_DIR/preamp_db"
 LOCK_FILE="$RUNTIME_DIR/dell5323-maxxaudio.lock"
 CACHE_FILE="$RUNTIME_DIR/dell5323-maxxaudio.ctrl_id"
 OSD_FIFO="$RUNTIME_DIR/dell5323-osd.fifo"
@@ -18,7 +27,6 @@ NID_FILE="$RUNTIME_DIR/dell5323-audio-mode.nid"
 SERVICE_NAME="dell5323-maxxaudio.service"
 HW_SINK_NAME="alsa_output.pci-0000_00_1b.0.analog-stereo"
 VIRT_SINK_NAME="dell5323_maxxaudio_sink"
-VIRT_PLAYBACK_NAME="dell5323_maxxaudio_playback"
 
 MODES=(maxxsense music movies voice gaming off)
 
@@ -46,24 +54,59 @@ mode_icon() {
     esac
 }
 
+# Read user preamp offset (dB), safely clamped to [-12.0, +6.0] dB
+get_preamp_db() {
+    local raw="0.0"
+    if [ -r "$PREAMP_FILE" ]; then
+        read -r raw < "$PREAMP_FILE" || raw="0.0"
+    fi
+    awk -v v="$raw" 'BEGIN {
+        if (v !~ /^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$/) v = 0.0
+        else v = v + 0.0
+        if (v < -12.0) v = -12.0
+        if (v > 6.0)   v = 6.0
+        printf "%.2f\n", v
+    }'
+}
+
+# Compute final flat makeup gain = base_preset_gain + user_preamp (clamped [-12.0, +6.0] dB)
+compute_gain_db() {
+    local base="$1" preamp="$2"
+    awk -v b="$base" -v p="$preamp" 'BEGIN {
+        g = (b + 0.0) + (p + 0.0)
+        if (g < -12.0) g = -12.0
+        if (g > 6.0)   g = 6.0
+        printf "%.2f\n", g
+    }'
+}
+
 preset_payload() {
-    case "$1" in
+    local mode="$1"
+    local preamp g
+    preamp="$(get_preamp_db)"
+    case "$mode" in
         maxxsense)
-            echo '{ params = [ "hpf:Freq" 224.0 "hpf:Q" 0.40 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 3.5 "eq1:Freq" 198.0 "eq1:Q" 6.00 "eq1:Gain" -2.5 "eq2:Freq" 294.0 "eq2:Q" 5.98 "eq2:Gain" -3.0 "eq3:Freq" 1323.0 "eq3:Q" 3.33 "eq3:Gain" -6.0 "eq4:Freq" 1885.0 "eq4:Q" 2.67 "eq4:Gain" -2.4 "eq5:Freq" 2591.0 "eq5:Q" 6.00 "eq5:Gain" -6.7 "eq6:Freq" 4027.0 "eq6:Q" 6.00 "eq6:Gain" -3.0 "eq7:Freq" 8057.0 "eq7:Q" 6.00 "eq7:Gain" -5.3 "treb:Freq" 9022.0 "treb:Q" 0.70 "treb:Gain" 1.5 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 4.5 ] }'
+            g="$(compute_gain_db 3.0 "$preamp")"
+            echo "{ params = [ \"hpf:Freq\" 224.0 \"hpf:Q\" 0.40 \"bass:Freq\" 230.0 \"bass:Q\" 0.70 \"bass:Gain\" 3.0 \"eq1:Freq\" 198.0 \"eq1:Q\" 6.00 \"eq1:Gain\" -2.5 \"eq2:Freq\" 294.0 \"eq2:Q\" 5.98 \"eq2:Gain\" -3.0 \"eq3:Freq\" 1323.0 \"eq3:Q\" 3.33 \"eq3:Gain\" -6.0 \"eq4:Freq\" 1885.0 \"eq4:Q\" 2.67 \"eq4:Gain\" -2.4 \"eq5:Freq\" 2591.0 \"eq5:Q\" 6.00 \"eq5:Gain\" -6.7 \"eq6:Freq\" 4027.0 \"eq6:Q\" 6.00 \"eq6:Gain\" -3.0 \"eq7:Freq\" 8057.0 \"eq7:Q\" 6.00 \"eq7:Gain\" -5.3 \"treb:Freq\" 9022.0 \"treb:Q\" 0.70 \"treb:Gain\" 1.5 \"gain:Freq\" 20.0 \"gain:Q\" 0.707 \"gain:Gain\" ${g} ] }"
             ;;
         music)
-            echo '{ params = [ "hpf:Freq" 243.0 "hpf:Q" 0.40 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 4.5 "eq1:Freq" 198.0 "eq1:Q" 6.00 "eq1:Gain" -2.5 "eq2:Freq" 294.0 "eq2:Q" 5.98 "eq2:Gain" -3.0 "eq3:Freq" 1323.0 "eq3:Q" 3.33 "eq3:Gain" -6.0 "eq4:Freq" 1885.0 "eq4:Q" 2.67 "eq4:Gain" -2.4 "eq5:Freq" 2591.0 "eq5:Q" 6.00 "eq5:Gain" -6.7 "eq6:Freq" 4027.0 "eq6:Q" 6.00 "eq6:Gain" -3.0 "eq7:Freq" 8537.0 "eq7:Q" 6.00 "eq7:Gain" -3.7 "treb:Freq" 13760.0 "treb:Q" 0.70 "treb:Gain" 2.0 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 4.5 ] }'
+            g="$(compute_gain_db 3.0 "$preamp")"
+            echo "{ params = [ \"hpf:Freq\" 243.0 \"hpf:Q\" 0.40 \"bass:Freq\" 230.0 \"bass:Q\" 0.70 \"bass:Gain\" 3.5 \"eq1:Freq\" 198.0 \"eq1:Q\" 6.00 \"eq1:Gain\" -2.5 \"eq2:Freq\" 294.0 \"eq2:Q\" 5.98 \"eq2:Gain\" -3.0 \"eq3:Freq\" 1323.0 \"eq3:Q\" 3.33 \"eq3:Gain\" -6.0 \"eq4:Freq\" 1885.0 \"eq4:Q\" 2.67 \"eq4:Gain\" -2.4 \"eq5:Freq\" 2591.0 \"eq5:Q\" 6.00 \"eq5:Gain\" -6.7 \"eq6:Freq\" 4027.0 \"eq6:Q\" 6.00 \"eq6:Gain\" -3.0 \"eq7:Freq\" 8537.0 \"eq7:Q\" 6.00 \"eq7:Gain\" -3.7 \"treb:Freq\" 13760.0 \"treb:Q\" 0.70 \"treb:Gain\" 2.0 \"gain:Freq\" 20.0 \"gain:Q\" 0.707 \"gain:Gain\" ${g} ] }"
             ;;
         movies)
-            echo '{ params = [ "hpf:Freq" 224.0 "hpf:Q" 0.40 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 3.0 "eq1:Freq" 198.0 "eq1:Q" 6.00 "eq1:Gain" -2.5 "eq2:Freq" 294.0 "eq2:Q" 5.98 "eq2:Gain" -3.0 "eq3:Freq" 1323.0 "eq3:Q" 3.33 "eq3:Gain" -6.0 "eq4:Freq" 1885.0 "eq4:Q" 2.67 "eq4:Gain" -2.4 "eq5:Freq" 2591.0 "eq5:Q" 6.00 "eq5:Gain" -6.7 "eq6:Freq" 4027.0 "eq6:Q" 6.00 "eq6:Gain" -3.0 "eq7:Freq" 12795.0 "eq7:Q" 6.00 "eq7:Gain" -3.5 "treb:Freq" 7345.0 "treb:Q" 0.70 "treb:Gain" 1.8 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 4.5 ] }'
+            g="$(compute_gain_db 3.0 "$preamp")"
+            echo "{ params = [ \"hpf:Freq\" 224.0 \"hpf:Q\" 0.40 \"bass:Freq\" 230.0 \"bass:Q\" 0.70 \"bass:Gain\" 2.8 \"eq1:Freq\" 198.0 \"eq1:Q\" 6.00 \"eq1:Gain\" -2.5 \"eq2:Freq\" 294.0 \"eq2:Q\" 5.98 \"eq2:Gain\" -3.0 \"eq3:Freq\" 1323.0 \"eq3:Q\" 3.33 \"eq3:Gain\" -6.0 \"eq4:Freq\" 1885.0 \"eq4:Q\" 2.67 \"eq4:Gain\" -2.4 \"eq5:Freq\" 2591.0 \"eq5:Q\" 6.00 \"eq5:Gain\" -6.7 \"eq6:Freq\" 4027.0 \"eq6:Q\" 6.00 \"eq6:Gain\" -3.0 \"eq7:Freq\" 12795.0 \"eq7:Q\" 6.00 \"eq7:Gain\" -3.5 \"treb:Freq\" 7345.0 \"treb:Q\" 0.70 \"treb:Gain\" 1.8 \"gain:Freq\" 20.0 \"gain:Q\" 0.707 \"gain:Gain\" ${g} ] }"
             ;;
         voice)
-            echo '{ params = [ "hpf:Freq" 301.0 "hpf:Q" 0.40 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 0.0 "eq1:Freq" 276.0 "eq1:Q" 3.46 "eq1:Gain" -7.5 "eq2:Freq" 839.0 "eq2:Q" 6.00 "eq2:Gain" -6.6 "eq3:Freq" 1323.0 "eq3:Q" 3.33 "eq3:Gain" -6.0 "eq4:Freq" 2591.0 "eq4:Q" 6.00 "eq4:Gain" -6.7 "eq5:Freq" 2930.0 "eq5:Q" 5.34 "eq5:Gain" -6.1 "eq6:Freq" 3200.0 "eq6:Q" 1.10 "eq6:Gain" 2.0 "eq7:Freq" 8000.0 "eq7:Q" 1.00 "eq7:Gain" 0.0 "treb:Freq" 8415.0 "treb:Q" 0.71 "treb:Gain" -5.7 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 5.5 ] }'
+            g="$(compute_gain_db 3.5 "$preamp")"
+            echo "{ params = [ \"hpf:Freq\" 301.0 \"hpf:Q\" 0.40 \"bass:Freq\" 230.0 \"bass:Q\" 0.70 \"bass:Gain\" 0.0 \"eq1:Freq\" 276.0 \"eq1:Q\" 3.46 \"eq1:Gain\" -7.5 \"eq2:Freq\" 839.0 \"eq2:Q\" 6.00 \"eq2:Gain\" -6.6 \"eq3:Freq\" 1323.0 \"eq3:Q\" 3.33 \"eq3:Gain\" -6.0 \"eq4:Freq\" 2591.0 \"eq4:Q\" 6.00 \"eq4:Gain\" -6.7 \"eq5:Freq\" 2930.0 \"eq5:Q\" 5.34 \"eq5:Gain\" -6.1 \"eq6:Freq\" 3200.0 \"eq6:Q\" 1.10 \"eq6:Gain\" 2.0 \"eq7:Freq\" 8000.0 \"eq7:Q\" 1.00 \"eq7:Gain\" 0.0 \"treb:Freq\" 8415.0 \"treb:Q\" 0.71 \"treb:Gain\" -5.7 \"gain:Freq\" 20.0 \"gain:Q\" 0.707 \"gain:Gain\" ${g} ] }"
             ;;
         gaming)
-            echo '{ params = [ "hpf:Freq" 224.0 "hpf:Q" 0.40 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 3.5 "eq1:Freq" 198.0 "eq1:Q" 6.00 "eq1:Gain" -2.5 "eq2:Freq" 294.0 "eq2:Q" 5.98 "eq2:Gain" -3.0 "eq3:Freq" 1323.0 "eq3:Q" 3.33 "eq3:Gain" -6.0 "eq4:Freq" 1885.0 "eq4:Q" 2.67 "eq4:Gain" -2.4 "eq5:Freq" 2591.0 "eq5:Q" 6.00 "eq5:Gain" -6.7 "eq6:Freq" 4027.0 "eq6:Q" 6.00 "eq6:Gain" -3.0 "eq7:Freq" 14572.0 "eq7:Q" 6.00 "eq7:Gain" -1.0 "treb:Freq" 10660.0 "treb:Q" 0.70 "treb:Gain" 3.0 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 4.5 ] }'
+            g="$(compute_gain_db 3.0 "$preamp")"
+            echo "{ params = [ \"hpf:Freq\" 224.0 \"hpf:Q\" 0.40 \"bass:Freq\" 230.0 \"bass:Q\" 0.70 \"bass:Gain\" 3.0 \"eq1:Freq\" 198.0 \"eq1:Q\" 6.00 \"eq1:Gain\" -2.5 \"eq2:Freq\" 294.0 \"eq2:Q\" 5.98 \"eq2:Gain\" -3.0 \"eq3:Freq\" 1323.0 \"eq3:Q\" 3.33 \"eq3:Gain\" -6.0 \"eq4:Freq\" 1885.0 \"eq4:Q\" 2.67 \"eq4:Gain\" -2.4 \"eq5:Freq\" 2591.0 \"eq5:Q\" 6.00 \"eq5:Gain\" -6.7 \"eq6:Freq\" 4027.0 \"eq6:Q\" 6.00 \"eq6:Gain\" -3.0 \"eq7:Freq\" 14572.0 \"eq7:Q\" 6.00 \"eq7:Gain\" -1.0 \"treb:Freq\" 10660.0 \"treb:Q\" 0.70 \"treb:Gain\" 2.5 \"gain:Freq\" 20.0 \"gain:Q\" 0.707 \"gain:Gain\" ${g} ] }"
             ;;
         off)
+            # True flat unity bypass (preamp does not affect bypass)
             echo '{ params = [ "hpf:Freq" 20.0 "hpf:Q" 0.707 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 0.0 "eq1:Freq" 1000.0 "eq1:Q" 1.00 "eq1:Gain" 0.0 "eq2:Freq" 1000.0 "eq2:Q" 1.00 "eq2:Gain" 0.0 "eq3:Freq" 1000.0 "eq3:Q" 1.00 "eq3:Gain" 0.0 "eq4:Freq" 1000.0 "eq4:Q" 1.00 "eq4:Gain" 0.0 "eq5:Freq" 1000.0 "eq5:Q" 1.00 "eq5:Gain" 0.0 "eq6:Freq" 1000.0 "eq6:Q" 1.00 "eq6:Gain" 0.0 "eq7:Freq" 1000.0 "eq7:Q" 1.00 "eq7:Gain" 0.0 "treb:Freq" 10000.0 "treb:Q" 0.70 "treb:Gain" 0.0 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 0.0 ] }'
             ;;
         *)
@@ -72,8 +115,8 @@ preset_payload() {
     esac
 }
 
-# Instant (<1 ms) bottom-center floating Icon OSD popup via dell5323-osd FIFO
-# (same taskbar-free OSD as Project C); falls back to 650 ms CloseNotification if OSD isn't running.
+# Instant (<1 ms) bottom-center floating Icon OSD popup via dell5323-osd FIFO;
+# falls back to 1.5 s CloseNotification only if dell5323-osd is not running.
 show_osd_popup() {
     local mode="$1"
     local label="$2"
@@ -88,8 +131,6 @@ show_osd_popup() {
         fi
     fi
 
-    # Fallback: ultra-short 650 ms notification (explicitly closed via CloseNotification
-    # because GNOME Shell ignores notify-send -t timeouts).
     if command -v notify-send >/dev/null 2>&1; then
         local prev_id="" nid=""
         [ -r "$NID_FILE" ] && read -r prev_id < "$NID_FILE" || true
@@ -118,7 +159,7 @@ show_osd_popup() {
 
 get_saved_mode() {
     if [ -r "$STATE_FILE" ]; then
-        local m
+        local m=""
         read -r m < "$STATE_FILE" || true
         case "$m" in
             maxxsense|music|movies|voice|gaming|off) echo "$m"; return 0 ;;
@@ -145,7 +186,7 @@ for obj in objs:
         if (obj.get("props") or {}).get("metadata.name") == "default":
             for item in obj.get("metadata") or []:
                 if item.get("key") == "default.audio.sink" and isinstance(item.get("value"), dict):
-                    default_sink = item["value"].get("name", "")
+                    default_sink = str(item["value"].get("name", "")).replace("\n", "")
         continue
     if otype != "PipeWire:Interface:Node" or oid is None:
         continue
@@ -173,6 +214,21 @@ print(f"DEFAULT_SINK={default_sink}")
 PYEOF
 }
 
+# Safe parser for discover_nodes output (zero eval!)
+parse_discovered_nodes() {
+    CTRL_ID="" SINK_ID="" PLAYBACK_ID="" HW_ID="" DEFAULT_SINK=""
+    local k v
+    while IFS='=' read -r k v; do
+        case "$k" in
+            CTRL_ID)      [[ "$v" =~ ^[0-9]+$ ]] && CTRL_ID="$v" ;;
+            SINK_ID)      [[ "$v" =~ ^[0-9]+$ ]] && SINK_ID="$v" ;;
+            PLAYBACK_ID)  [[ "$v" =~ ^[0-9]+$ ]] && PLAYBACK_ID="$v" ;;
+            HW_ID)        [[ "$v" =~ ^[0-9]+$ ]] && HW_ID="$v" ;;
+            DEFAULT_SINK) DEFAULT_SINK="$v" ;;
+        esac
+    done <<< "$1"
+}
+
 cold_init_and_apply() {
     local target="$1"
     local allow_start="$2"
@@ -181,7 +237,7 @@ cold_init_and_apply() {
     local info=""
 
     info="$(discover_nodes 2>/dev/null || true)"
-    eval "$info"
+    parse_discovered_nodes "$info"
 
     if [ -z "$SINK_ID" ]; then
         if [ "$allow_start" -eq 1 ]; then
@@ -191,31 +247,29 @@ cold_init_and_apply() {
         for i in $(seq 1 40); do
             sleep 0.05
             info="$(discover_nodes 2>/dev/null || true)"
-            CTRL_ID="" SINK_ID="" PLAYBACK_ID="" HW_ID="" DEFAULT_SINK=""
-            eval "$info"
+            parse_discovered_nodes "$info"
             [ -n "$SINK_ID" ] && break
         done
     fi
 
     [ -n "$CTRL_ID" ] || return 1
 
-    # Cache the control node ID for ~5 ms zero-overhead future switches
     printf '%s\n' "$CTRL_ID" > "$CACHE_FILE"
 
-    # Set CS4213 hardware sink to unity 100% & default sink ONLY on cold init/restore
+    # Set CS4213 hardware sink to unity 100% & virtual sink default ONLY on cold init/restore
     if command -v wpctl >/dev/null 2>&1; then
         if [ -n "$HW_ID" ]; then
-            wpctl set-mute "$HW_ID" 0 >/dev/null 2>&1 || true
-            wpctl set-volume "$HW_ID" 1.0 >/dev/null 2>&1 || true
+            timeout 1 wpctl set-mute "$HW_ID" 0 >/dev/null 2>&1 || true
+            timeout 1 wpctl set-volume "$HW_ID" 1.0 >/dev/null 2>&1 || true
         fi
         if [ -n "$SINK_ID" ] && [ "$DEFAULT_SINK" != "$VIRT_SINK_NAME" ]; then
-            wpctl set-default "$SINK_ID" >/dev/null 2>&1 || true
+            timeout 1 wpctl set-default "$SINK_ID" >/dev/null 2>&1 || true
         fi
     elif command -v pactl >/dev/null 2>&1; then
-        pactl set-sink-mute "$HW_SINK_NAME" 0 >/dev/null 2>&1 || true
-        pactl set-sink-volume "$HW_SINK_NAME" 100% >/dev/null 2>&1 || true
+        timeout 1 pactl set-sink-mute "$HW_SINK_NAME" 0 >/dev/null 2>&1 || true
+        timeout 1 pactl set-sink-volume "$HW_SINK_NAME" 100% >/dev/null 2>&1 || true
         if [ "$DEFAULT_SINK" != "$VIRT_SINK_NAME" ]; then
-            pactl set-default-sink "$VIRT_SINK_NAME" >/dev/null 2>&1 || true
+            timeout 1 pactl set-default-sink "$VIRT_SINK_NAME" >/dev/null 2>&1 || true
         fi
     fi
 
@@ -244,7 +298,6 @@ apply_mode() {
     printf '%s\n' "$target" > "$STATE_FILE"
 
     local ok=0
-    # Ultra-fast hot path: single pw-cli call using cached node ID (no pw-dump, no wpctl)
     if [ "$force_cold" -eq 0 ] && [ -r "$CACHE_FILE" ]; then
         local cached_id=""
         read -r cached_id < "$CACHE_FILE" || true
@@ -269,7 +322,7 @@ apply_mode() {
         echo "WARNING: Could not live-update PipeWire node for '$target'. Check: systemctl --user status $SERVICE_NAME" >&2
         exit 1
     fi
-    echo "Audio mode set to: $label ($target) [live]"
+    echo "Audio mode set to: $label ($target) [live, preamp=$(get_preamp_db) dB]"
 }
 
 cycle_mode() {
@@ -293,14 +346,29 @@ case "$cmd" in
     list)
         printf '%s\n' "${MODES[@]}"
         ;;
+    preamp)
+        if [ $# -lt 2 ]; then
+            echo "DSP preamp offset: $(get_preamp_db) dB (allowed range: -12.0 to +6.0 dB)"
+            exit 0
+        fi
+        if [[ ! "$2" =~ ^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]]; then
+            echo "ERROR: Invalid preamp dB value '$2'. Example: $0 preamp -1.5  or  $0 preamp +1.5" >&2
+            exit 1
+        fi
+        mkdir -p "$USER_DIR"
+        clamped="$(awk -v v="$2" 'BEGIN { v+=0; if(v<-12) v=-12; if(v>6) v=6; printf "%.2f\n", v }')"
+        printf '%s\n' "$clamped" > "$PREAMP_FILE"
+        apply_mode "$(get_saved_mode)" 1 1 0
+        ;;
     status)
         cur="$(get_saved_mode)"
         echo "Mode           : $cur ($(pretty_name "$cur"))"
+        echo "DSP Preamp     : $(get_preamp_db) dB (file: $PREAMP_FILE)"
+        echo "Buffer Period  : 1024/48000 (~21.33 ms configured node.latency)"
         echo "Cached Ctrl ID : $(cat "$CACHE_FILE" 2>/dev/null || echo none)"
         discover_nodes 2>/dev/null || echo "PipeWire query failed"
         ;;
     restore)
-        # Invoked by ExecStartPost: initialize routing & unity gain once without re-invoking systemctl
         apply_mode "$(get_saved_mode)" 1 0 1
         ;;
     set)
@@ -311,7 +379,7 @@ case "$cmd" in
         cycle_mode
         ;;
     *)
-        echo "Usage: $0 {get|list|status|set <mode>|cycle|restore}" >&2
+        echo "Usage: $0 {get|list|status|set <mode>|cycle|preamp [dB]|restore}" >&2
         exit 1
         ;;
 esac

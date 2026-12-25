@@ -51,9 +51,10 @@ def read_config() -> configparser.ConfigParser:
 
 
 def save_button3_action(action: str) -> None:
+    cleaned = action.replace("\r", "").replace("\n", "").strip() or "none"
     cfg = read_config()
-    cfg["buttons"]["KEY_PROG3"] = action
-    cfg["buttons"]["KEY_PROG4"] = action
+    cfg["buttons"]["KEY_PROG3"] = cleaned
+    cfg["buttons"]["KEY_PROG4"] = cleaned
     os.makedirs(os.path.dirname(USER_CONFIG_PATH), exist_ok=True)
     with open(USER_CONFIG_PATH, "w", encoding="utf-8") as f:
         f.write("# Dell Inspiron 13z 5323 Dedicated Physical Buttons User Config\n")
@@ -61,8 +62,16 @@ def save_button3_action(action: str) -> None:
         cfg.write(f)
 
 
+def _private_runtime_dir() -> str:
+    xdg = os.environ.get("XDG_RUNTIME_DIR", "")
+    if xdg and os.path.isdir(xdg):
+        return xdg
+    cache = os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache"))
+    return os.path.join(cache, "dell5323-runtime")
+
+
 def notify_saved(action: str) -> None:
-    runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+    runtime_dir = _private_runtime_dir()
     fifo = os.path.join(runtime_dir, "dell5323-osd.fifo")
     pid_file = os.path.join(runtime_dir, "dell5323-osd.pid")
     if os.path.exists(fifo) and os.path.isfile(pid_file):
@@ -71,7 +80,7 @@ def notify_saved(action: str) -> None:
                 pid = int(pf.read().strip())
             os.kill(pid, 0)
             with open(fifo, "w", encoding="utf-8") as ff:
-                ff.write(f"emblem-ok-symbolic|Saved: {action}|900\n")
+                ff.write(f"emblem-ok-symbolic|Saved: {action}|1500\n")
             return
         except (OSError, ValueError):
             pass

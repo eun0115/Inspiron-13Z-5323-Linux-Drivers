@@ -22,13 +22,17 @@
   - GNOME defaults (`tap-to-click`, `tap-and-drag`, two-finger scrolling, `speed=0.35`)
 - [x] **Project B — Cirrus Logic CS4213 + MaxxAudio 4 (`maxxaudio/`):**
   - ALSA `snd-hda-intel` early-patch firmware (`dell-5323-cs4213.fw`) applying exact Windows `CSLFDx64.sys` `InitVerbs` (`NID 0x01` & `NID 0x09`)
-  - Persistent 11-node PipeWire `filter-chain` (`dell5323-maxxaudio.conf`, `node.latency=1024/48000`) with exact decoded `5B_MA4.mps` speaker presets (`MaxxSense`, `Music`, `Movies`, `Voice`, `Gaming`, `Off`) + flat makeup gain (`+4.5 dB`, `+5.5 dB` Voice) and unity CS4213 hardware sink routing
-  - Ultra-low-latency (~5 ms) bash hot-path live switcher (`dell5323-audio-mode`) using cached PipeWire node ID + `pw-cli set-param` (zero playback interruption) + shared bottom-center floating icon OSD (`dell5323-osd`, `<1 ms` FIFO trigger)
+  - Persistent 11-node PipeWire client `filter-chain` (`core.daemon = false`, `dell5323-maxxaudio.conf`, `node.latency = "1024/48000"` = **21.33 ms** configured buffer period; total end-to-end latency is ≥ 21.33 ms) bound to `pipewire.service` (`BindsTo=pipewire.service`)
+  - Exact decoded `5B_MA4.mps` speaker presets (`MaxxSense`, `Music`, `Movies`, `Voice`, `Gaming`, `Off`) with conservative default makeup gain (`+3.0/+3.5 dB`) + live configurable preamp (`dell5323-audio-mode preamp [dB]`, clamped `[-12.0, +6.0] dB`) and unity CS4213 hardware sink routing
+  - Pure-bash live switcher (`dell5323-audio-mode`, fast CLI execution via cached PipeWire node ID + `pw-cli set-param`, zero playback interruption) + shared bottom-center floating icon OSD (`dell5323-osd`, 1.5 s auto-hide)
 - [x] **Project C — Three Dedicated Physical Buttons (`dedicated-buttons/`):**
-  - Zero-DKMS, Secure-Boot-safe implementation:
+  - Zero-DKMS, Secure-Boot-safe implementation (`legacy-dkms/` archived separately):
     - Button 1 (Settings/Gears): `Quickstart Button 1` (`PNP0C32:00`) → GTK 3/4 Instant Launch mapper (`dell5323-button-config`, `GSK_RENDERER=cairo` fallback safe on Ivy Bridge HD 4000)
-    - Button 2 (MaxxAudio): `dell_wmi 0xe02a` journal watcher (+ upstream `dell-wmi` patch in `patches/`) → live `dell5323-audio-mode cycle`
-    - Button 3 (Instant Launch / Mic Mute): `udev` hwdb `KEYBOARD_KEY_60=!prog3` (`atkbd` `force_release` fixing the EC's missing break scancode) + GNOME `Launch3` binding + ~5 ms pure-bash runner (`dell5323-run-button3`) with 200 ms `flock -n` guard + taskbar-free XWayland override-redirect bottom-center floating icon OSD (`dell5323-osd`)
+    - Button 2 (MaxxAudio): auto-restarting `dell_wmi 0xe02a` journal watcher (+ upstream `dell-wmi` patch in `patches/`) → live `dell5323-audio-mode cycle`
+    - Button 3 (Instant Launch / Mic Mute): `udev` hwdb `KEYBOARD_KEY_60=!prog3` (`atkbd` `force_release` fixing the EC's missing break scancode) + GNOME `Launch3` binding + pure-bash runner (`dell5323-run-button3`, 200 ms `flock -n` guard, `shlex` custom-command launch) + taskbar-free XWayland override-redirect bottom-center floating icon OSD (`dell5323-osd`)
+- [x] **Audit & Stabilization (`feature/stability-and-optimization`):**
+  - Centralized atomic JSON manifest + `0700` original-file backup & exact rollback (`scripts/manifest_helper.py`, `scripts/lib-dell5323-installer.sh`)
+  - Automated static, security, config, and rollback verification suite (`tests/run-audit-tests.py`, 197/197 passing on ASUS FX506HC)
 
 ## 3. Compatibility & Remaining Limitations
 
