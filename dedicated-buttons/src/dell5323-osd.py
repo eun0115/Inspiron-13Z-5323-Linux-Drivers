@@ -56,7 +56,7 @@ RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
 FIFO_PATH = os.path.join(RUNTIME_DIR, "dell5323-osd.fifo")
 PID_PATH = os.path.join(RUNTIME_DIR, "dell5323-osd.pid")
 
-DEFAULT_DURATION_MS = 1000
+DEFAULT_DURATION_MS = 1500
 
 OSD_CSS = b"""
 window.dell5323-osd {

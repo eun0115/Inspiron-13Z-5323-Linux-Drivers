@@ -84,7 +84,7 @@ show_osd_popup() {
         local opid=""
         read -r opid < "$OSD_PID_FILE" || true
         if [[ "$opid" =~ ^[0-9]+$ ]] && kill -0 "$opid" 2>/dev/null; then
-            printf '%s|%s|1000\n' "$icon" "$label" > "$OSD_FIFO" 2>/dev/null && return 0
+            printf '%s|%s|1500\n' "$icon" "$label" > "$OSD_FIFO" 2>/dev/null && return 0
         fi
     fi
 
@@ -97,12 +97,12 @@ show_osd_popup() {
         [[ "$prev_id" =~ ^[0-9]+$ ]] && replace_args=(-r "$prev_id")
         nid="$(timeout 1 notify-send -p "${replace_args[@]}" \
             -a "Dell MaxxAudio" -i "$icon" \
-            -t 1000 -h boolean:transient:true \
+            -t 1500 -h boolean:transient:true \
             "MaxxAudio Mode" "$label" 2>/dev/null || true)"
         if [[ "$nid" =~ ^[0-9]+$ ]]; then
             printf '%s\n' "$nid" > "$NID_FILE"
             (
-                sleep 1.0
+                sleep 1.5
                 cur_id=""
                 [ -r "$NID_FILE" ] && read -r cur_id < "$NID_FILE" || true
                 if [ "$cur_id" = "$nid" ] && command -v gdbus >/dev/null 2>&1; then
