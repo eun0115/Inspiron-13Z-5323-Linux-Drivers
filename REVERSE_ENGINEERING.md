@@ -122,9 +122,9 @@ All findings in this document are strictly classified as:
 
 ### 4.2 Confirmed Live Windows Behavior & Linux Root Cause
 - **[CONFIRMED]** User live Windows observations on Dell Inspiron 13z 5323:
-  1. **Button 1 (Leftmost — Settings / Gears icon):** Dell Settings / Windows Mobility Center button *(UI does not pop up under Win10 IoT LTSC)*.
+  1. **Button 1 (Leftmost — Settings / Gears icon):** Opens Dell QuickSet / Instant Launch (`UserBtn.exe`) configuration UI to remap Button 3 *(UI does not pop up under Win10 IoT LTSC)*.
   2. **Button 2 (Middle — MaxxAudio icon):** Cycles Waves MaxxAudio 4 audio mode live.
-  3. **Button 3 (Rightmost — Instant Launch / User button):** User-configured in Dell Instant Launch (`UserBtn.exe`) as **Microphone Mute toggle**.
+  3. **Button 3 (Rightmost — Instant Launch / User button):** Executes the user-configured action mapped via Button 1 (currently **Microphone Mute toggle**).
 - **[CONFIRMED]** `DSDT` `AMW0._WED(0xD0)` returns `INFO` (`Buffer(0x80)` with 16-bit word fields `INF0..INF7`):
   - For `_Q70` (`MBT1`, `GHID=0x01`): `INF0=0x0004, INF1=0x0000, INF2=0xE0F0, INF3=0x0001` + `Notify(MBT1, 0x80)`.
   - For `_QAF` (`MBT_`, `GHID=0x02`): `INF0=0x0004, INF1=0x0000, INF2=0xE0F0, INF3=0x0002` + `Notify(MBT_, 0x80)`.

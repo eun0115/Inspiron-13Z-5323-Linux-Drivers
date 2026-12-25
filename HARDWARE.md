@@ -70,9 +70,9 @@
 | Embedded Controller | `ACPI\PNP0C09\4&49f8e50&0` | `\_SB.PCI0.LPCB.EC0_` | I/O ports `0x62` / `0x66`, 71 `_Qxx` query methods |
 | Standard PS/2 Keyboard | `ACPI\MSFT0001\4&49F8E50&0` (`*PNP0303`) | `\_SB.PCI0.LPCB.PS2K` | `i8042prt` + `kbdclass` |
 | Windows Hotkey Software | `Dell QuickSet 11.1.37` (`C:\Program Files\Dell\QuickSet\`) | N/A | `quickset.exe`, `UserBtn.exe` (Dell Instant Launch), `MobilityCenter.exe`, `dadkeyb.dll` |
-| Physical Button 1 (Leftmost — Settings / Gears icon) | Windows Mobility Center / Settings *(note: UI does not pop up on Win10 IoT LTSC)* | `TBD (Verify MBT1 / MBT_ / WMI code via Linux probe)` | Linux target: Open Desktop Settings / Control Center |
+| Physical Button 1 (Leftmost — Settings / Gears icon) | Opens Dell QuickSet / Instant Launch (`UserBtn.exe`) settings to configure/map Button 3 *(note: UI does not pop up under Win10 IoT LTSC)* | `TBD (Verify MBT1 / MBT_ / WMI code via Linux probe)` | Linux target: Open `dell5323-button-config` Instant Launch GUI to map Button 3 |
 | Physical Button 2 (Middle — MaxxAudio icon) | Cycles Waves MaxxAudio 4 audio mode (`Movies` / `Music` / `Voice` / `Gaming` / `MaxxSense` / `Off`) | `TBD (Verify MBT1 / MBT_ / WMI code via Linux probe)` | Linux target: Cycle `dell5323-audio-mode` PipeWire DSP preset + OSD |
-| Physical Button 3 (Rightmost — Dell Instant Launch / User button) | User-configured in Dell Instant Launch (`UserBtn.exe`) as **Microphone Mute toggle** | `TBD (Verify MBT1 / MBT_ / WMI code via Linux probe)` | Linux target: Toggle default microphone mute + OSD (user-configurable) |
+| Physical Button 3 (Rightmost — Dell Instant Launch / User button) | User-configured via Button 1 (`UserBtn.exe`) as **Microphone Mute toggle** | `TBD (Verify MBT1 / MBT_ / WMI code via Linux probe)` | Linux target: Runs action configured by Button 1 GUI (default: Toggle Microphone Mute + OSD) |
 
 ---
 
