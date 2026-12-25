@@ -48,11 +48,10 @@ SYSTEM_CONFIG_PATH = "/etc/dell5323-buttons.conf"
 
 
 def desktop_env() -> dict:
-    """Ensure GUI apps & notifications inherit active Wayland/X11/D-Bus vars."""
-    env = os.environ.copy()
+    """Ensure GUI apps & notifications inherit active Wayland/X11/D-Bus vars (cached)."""
     needed = ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "XDG_CURRENT_DESKTOP")
-    if all(env.get(k) for k in ("WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS")):
-        return env
+    if os.environ.get("WAYLAND_DISPLAY") and os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        return os.environ
     if shutil.which("systemctl"):
         try:
             out = subprocess.check_output(
@@ -64,11 +63,11 @@ def desktop_env() -> dict:
             for line in out.splitlines():
                 if "=" in line:
                     k, v = line.split("=", 1)
-                    if k in needed and v and not env.get(k):
-                        env[k] = v
+                    if k in needed and v and not os.environ.get(k):
+                        os.environ[k] = v
         except (OSError, subprocess.SubprocessError):
             pass
-    return env
+    return os.environ
 
 
 def notify(title: str, body: str, icon: str = "preferences-system") -> None:
@@ -185,7 +184,7 @@ def start_wmi_kmsg_watcher(stop_event: threading.Event, debounce_lock: threading
         proc = subprocess.Popen(
             ["journalctl", "-k", "-n", "0", "-f", "-o", "cat"],
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
             bufsize=1,
         )
@@ -236,6 +235,13 @@ def main() -> int:
     last_scan = time.monotonic()
 
     while not stop_event.is_set():
+        # Reap finished child processes without interfering with subprocess calls
+        try:
+            while os.waitpid(-1, os.WNOHANG)[0] > 0:
+                pass
+        except ChildProcessError:
+            pass
+
         now = time.monotonic()
         if not fds and now - last_scan >= 5.0:
             fds = discover_event_devices()

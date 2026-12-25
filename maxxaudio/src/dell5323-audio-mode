@@ -1,400 +1,277 @@
-#!/usr/bin/env python3
-"""
-dell5323-audio-mode — Live, zero-interruption Native MaxxAudio 4 DSP mode switcher
-for the Dell Inspiron 13z 5323 (Cirrus Logic CS4213 + PipeWire filter-chain).
+#!/usr/bin/env bash
+# dell5323-audio-mode — Ultra-low-latency live Native MaxxAudio 4 DSP mode switcher
+# for the Dell Inspiron 13z 5323 (Cirrus Logic CS4213 + PipeWire filter-chain).
+#
+# Hot path (button clicks): pure bash + cached PipeWire control node ID + single
+# `pw-cli set-param` call (~5 ms total, zero Python startup, zero pw-dump, zero
+# ALSA mixer reconfiguration, zero playback interruption).
+set -euo pipefail
 
-Updates all 11 biquad stages in place via `pw-cli set-param <node-id> Props` so
-active audio playback NEVER stops, glitches, or disconnects when cycling modes.
-"""
+USER_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/dell5323-maxxaudio"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+STATE_FILE="$USER_DIR/current_mode"
+LOCK_FILE="$RUNTIME_DIR/dell5323-maxxaudio.lock"
+CACHE_FILE="$RUNTIME_DIR/dell5323-maxxaudio.ctrl_id"
+SERVICE_NAME="dell5323-maxxaudio.service"
+HW_SINK_NAME="alsa_output.pci-0000_00_1b.0.analog-stereo"
+VIRT_SINK_NAME="dell5323_maxxaudio_sink"
+VIRT_PLAYBACK_NAME="dell5323_maxxaudio_playback"
 
-import fcntl
-import json
-import os
-import shutil
-import subprocess
-import sys
-import time
+MODES=(maxxsense music movies voice gaming off)
 
-USER_DIR = os.path.join(
-    os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
-    "dell5323-maxxaudio",
-)
-STATE_FILE = os.path.join(USER_DIR, "current_mode")
-LOCK_FILE = os.path.join(USER_DIR, "switch.lock")
-SERVICE_NAME = "dell5323-maxxaudio.service"
-HW_SINK_NAME = "alsa_output.pci-0000_00_1b.0.analog-stereo"
-VIRT_SINK_NAME = "dell5323_maxxaudio_sink"
-VIRT_PLAYBACK_NAME = "dell5323_maxxaudio_playback"
-
-MODES = ("maxxsense", "music", "movies", "voice", "gaming", "off")
-
-PRETTY_NAMES = {
-    "maxxsense": "MaxxSense",
-    "music": "Music",
-    "movies": "Movies",
-    "voice": "Voice",
-    "gaming": "Gaming",
-    "off": "Off (Bypass)",
+pretty_name() {
+    case "$1" in
+        maxxsense) echo "MaxxSense" ;;
+        music)     echo "Music" ;;
+        movies)    echo "Movies" ;;
+        voice)     echo "Voice" ;;
+        gaming)    echo "Gaming" ;;
+        off)       echo "Off (Bypass)" ;;
+        *)         echo "$1" ;;
+    esac
 }
 
-# Exact 11-node PipeWire biquad parameters derived from decoded Waves 5B_MA4.mps
-# (Internal Speakers profiles) + flat makeup gain stage (`gain` @ 20 Hz).
-PRESET_PARAMS = {
-    "maxxsense": {
-        "hpf:Freq": 224.0, "hpf:Q": 0.40,
-        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 3.5,
-        "eq1:Freq": 198.0, "eq1:Q": 6.00, "eq1:Gain": -2.5,
-        "eq2:Freq": 294.0, "eq2:Q": 5.98, "eq2:Gain": -3.0,
-        "eq3:Freq": 1323.0, "eq3:Q": 3.33, "eq3:Gain": -6.0,
-        "eq4:Freq": 1885.0, "eq4:Q": 2.67, "eq4:Gain": -2.4,
-        "eq5:Freq": 2591.0, "eq5:Q": 6.00, "eq5:Gain": -6.7,
-        "eq6:Freq": 4027.0, "eq6:Q": 6.00, "eq6:Gain": -3.0,
-        "eq7:Freq": 8057.0, "eq7:Q": 6.00, "eq7:Gain": -5.3,
-        "treb:Freq": 9022.0, "treb:Q": 0.70, "treb:Gain": 1.5,
-        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 4.5,
-    },
-    "music": {
-        "hpf:Freq": 243.0, "hpf:Q": 0.40,
-        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 4.5,
-        "eq1:Freq": 198.0, "eq1:Q": 6.00, "eq1:Gain": -2.5,
-        "eq2:Freq": 294.0, "eq2:Q": 5.98, "eq2:Gain": -3.0,
-        "eq3:Freq": 1323.0, "eq3:Q": 3.33, "eq3:Gain": -6.0,
-        "eq4:Freq": 1885.0, "eq4:Q": 2.67, "eq4:Gain": -2.4,
-        "eq5:Freq": 2591.0, "eq5:Q": 6.00, "eq5:Gain": -6.7,
-        "eq6:Freq": 4027.0, "eq6:Q": 6.00, "eq6:Gain": -3.0,
-        "eq7:Freq": 8537.0, "eq7:Q": 6.00, "eq7:Gain": -3.7,
-        "treb:Freq": 13760.0, "treb:Q": 0.70, "treb:Gain": 2.0,
-        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 4.5,
-    },
-    "movies": {
-        "hpf:Freq": 224.0, "hpf:Q": 0.40,
-        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 3.0,
-        "eq1:Freq": 198.0, "eq1:Q": 6.00, "eq1:Gain": -2.5,
-        "eq2:Freq": 294.0, "eq2:Q": 5.98, "eq2:Gain": -3.0,
-        "eq3:Freq": 1323.0, "eq3:Q": 3.33, "eq3:Gain": -6.0,
-        "eq4:Freq": 1885.0, "eq4:Q": 2.67, "eq4:Gain": -2.4,
-        "eq5:Freq": 2591.0, "eq5:Q": 6.00, "eq5:Gain": -6.7,
-        "eq6:Freq": 4027.0, "eq6:Q": 6.00, "eq6:Gain": -3.0,
-        "eq7:Freq": 12795.0, "eq7:Q": 6.00, "eq7:Gain": -3.5,
-        "treb:Freq": 7345.0, "treb:Q": 0.70, "treb:Gain": 1.8,
-        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 4.5,
-    },
-    "voice": {
-        "hpf:Freq": 301.0, "hpf:Q": 0.40,
-        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 0.0,
-        "eq1:Freq": 276.0, "eq1:Q": 3.46, "eq1:Gain": -7.5,
-        "eq2:Freq": 839.0, "eq2:Q": 6.00, "eq2:Gain": -6.6,
-        "eq3:Freq": 1323.0, "eq3:Q": 3.33, "eq3:Gain": -6.0,
-        "eq4:Freq": 2591.0, "eq4:Q": 6.00, "eq4:Gain": -6.7,
-        "eq5:Freq": 2930.0, "eq5:Q": 5.34, "eq5:Gain": -6.1,
-        "eq6:Freq": 3200.0, "eq6:Q": 1.10, "eq6:Gain": 2.0,
-        "eq7:Freq": 8000.0, "eq7:Q": 1.00, "eq7:Gain": 0.0,
-        "treb:Freq": 8415.0, "treb:Q": 0.71, "treb:Gain": -5.7,
-        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 5.5,
-    },
-    "gaming": {
-        "hpf:Freq": 224.0, "hpf:Q": 0.40,
-        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 3.5,
-        "eq1:Freq": 198.0, "eq1:Q": 6.00, "eq1:Gain": -2.5,
-        "eq2:Freq": 294.0, "eq2:Q": 5.98, "eq2:Gain": -3.0,
-        "eq3:Freq": 1323.0, "eq3:Q": 3.33, "eq3:Gain": -6.0,
-        "eq4:Freq": 1885.0, "eq4:Q": 2.67, "eq4:Gain": -2.4,
-        "eq5:Freq": 2591.0, "eq5:Q": 6.00, "eq5:Gain": -6.7,
-        "eq6:Freq": 4027.0, "eq6:Q": 6.00, "eq6:Gain": -3.0,
-        "eq7:Freq": 14572.0, "eq7:Q": 6.00, "eq7:Gain": -1.0,
-        "treb:Freq": 10660.0, "treb:Q": 0.70, "treb:Gain": 3.0,
-        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 4.5,
-    },
-    "off": {
-        # Flat unity pass-through (keeps virtual sink alive so playback never stops)
-        "hpf:Freq": 20.0, "hpf:Q": 0.707,
-        "bass:Freq": 230.0, "bass:Q": 0.70, "bass:Gain": 0.0,
-        "eq1:Freq": 1000.0, "eq1:Q": 1.00, "eq1:Gain": 0.0,
-        "eq2:Freq": 1000.0, "eq2:Q": 1.00, "eq2:Gain": 0.0,
-        "eq3:Freq": 1000.0, "eq3:Q": 1.00, "eq3:Gain": 0.0,
-        "eq4:Freq": 1000.0, "eq4:Q": 1.00, "eq4:Gain": 0.0,
-        "eq5:Freq": 1000.0, "eq5:Q": 1.00, "eq5:Gain": 0.0,
-        "eq6:Freq": 1000.0, "eq6:Q": 1.00, "eq6:Gain": 0.0,
-        "eq7:Freq": 1000.0, "eq7:Q": 1.00, "eq7:Gain": 0.0,
-        "treb:Freq": 10000.0, "treb:Q": 0.70, "treb:Gain": 0.0,
-        "gain:Freq": 20.0, "gain:Q": 0.707, "gain:Gain": 0.0,
-    },
+preset_payload() {
+    case "$1" in
+        maxxsense)
+            echo '{ params = [ "hpf:Freq" 224.0 "hpf:Q" 0.40 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 3.5 "eq1:Freq" 198.0 "eq1:Q" 6.00 "eq1:Gain" -2.5 "eq2:Freq" 294.0 "eq2:Q" 5.98 "eq2:Gain" -3.0 "eq3:Freq" 1323.0 "eq3:Q" 3.33 "eq3:Gain" -6.0 "eq4:Freq" 1885.0 "eq4:Q" 2.67 "eq4:Gain" -2.4 "eq5:Freq" 2591.0 "eq5:Q" 6.00 "eq5:Gain" -6.7 "eq6:Freq" 4027.0 "eq6:Q" 6.00 "eq6:Gain" -3.0 "eq7:Freq" 8057.0 "eq7:Q" 6.00 "eq7:Gain" -5.3 "treb:Freq" 9022.0 "treb:Q" 0.70 "treb:Gain" 1.5 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 4.5 ] }'
+            ;;
+        music)
+            echo '{ params = [ "hpf:Freq" 243.0 "hpf:Q" 0.40 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 4.5 "eq1:Freq" 198.0 "eq1:Q" 6.00 "eq1:Gain" -2.5 "eq2:Freq" 294.0 "eq2:Q" 5.98 "eq2:Gain" -3.0 "eq3:Freq" 1323.0 "eq3:Q" 3.33 "eq3:Gain" -6.0 "eq4:Freq" 1885.0 "eq4:Q" 2.67 "eq4:Gain" -2.4 "eq5:Freq" 2591.0 "eq5:Q" 6.00 "eq5:Gain" -6.7 "eq6:Freq" 4027.0 "eq6:Q" 6.00 "eq6:Gain" -3.0 "eq7:Freq" 8537.0 "eq7:Q" 6.00 "eq7:Gain" -3.7 "treb:Freq" 13760.0 "treb:Q" 0.70 "treb:Gain" 2.0 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 4.5 ] }'
+            ;;
+        movies)
+            echo '{ params = [ "hpf:Freq" 224.0 "hpf:Q" 0.40 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 3.0 "eq1:Freq" 198.0 "eq1:Q" 6.00 "eq1:Gain" -2.5 "eq2:Freq" 294.0 "eq2:Q" 5.98 "eq2:Gain" -3.0 "eq3:Freq" 1323.0 "eq3:Q" 3.33 "eq3:Gain" -6.0 "eq4:Freq" 1885.0 "eq4:Q" 2.67 "eq4:Gain" -2.4 "eq5:Freq" 2591.0 "eq5:Q" 6.00 "eq5:Gain" -6.7 "eq6:Freq" 4027.0 "eq6:Q" 6.00 "eq6:Gain" -3.0 "eq7:Freq" 12795.0 "eq7:Q" 6.00 "eq7:Gain" -3.5 "treb:Freq" 7345.0 "treb:Q" 0.70 "treb:Gain" 1.8 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 4.5 ] }'
+            ;;
+        voice)
+            echo '{ params = [ "hpf:Freq" 301.0 "hpf:Q" 0.40 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 0.0 "eq1:Freq" 276.0 "eq1:Q" 3.46 "eq1:Gain" -7.5 "eq2:Freq" 839.0 "eq2:Q" 6.00 "eq2:Gain" -6.6 "eq3:Freq" 1323.0 "eq3:Q" 3.33 "eq3:Gain" -6.0 "eq4:Freq" 2591.0 "eq4:Q" 6.00 "eq4:Gain" -6.7 "eq5:Freq" 2930.0 "eq5:Q" 5.34 "eq5:Gain" -6.1 "eq6:Freq" 3200.0 "eq6:Q" 1.10 "eq6:Gain" 2.0 "eq7:Freq" 8000.0 "eq7:Q" 1.00 "eq7:Gain" 0.0 "treb:Freq" 8415.0 "treb:Q" 0.71 "treb:Gain" -5.7 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 5.5 ] }'
+            ;;
+        gaming)
+            echo '{ params = [ "hpf:Freq" 224.0 "hpf:Q" 0.40 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 3.5 "eq1:Freq" 198.0 "eq1:Q" 6.00 "eq1:Gain" -2.5 "eq2:Freq" 294.0 "eq2:Q" 5.98 "eq2:Gain" -3.0 "eq3:Freq" 1323.0 "eq3:Q" 3.33 "eq3:Gain" -6.0 "eq4:Freq" 1885.0 "eq4:Q" 2.67 "eq4:Gain" -2.4 "eq5:Freq" 2591.0 "eq5:Q" 6.00 "eq5:Gain" -6.7 "eq6:Freq" 4027.0 "eq6:Q" 6.00 "eq6:Gain" -3.0 "eq7:Freq" 14572.0 "eq7:Q" 6.00 "eq7:Gain" -1.0 "treb:Freq" 10660.0 "treb:Q" 0.70 "treb:Gain" 3.0 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 4.5 ] }'
+            ;;
+        off)
+            echo '{ params = [ "hpf:Freq" 20.0 "hpf:Q" 0.707 "bass:Freq" 230.0 "bass:Q" 0.70 "bass:Gain" 0.0 "eq1:Freq" 1000.0 "eq1:Q" 1.00 "eq1:Gain" 0.0 "eq2:Freq" 1000.0 "eq2:Q" 1.00 "eq2:Gain" 0.0 "eq3:Freq" 1000.0 "eq3:Q" 1.00 "eq3:Gain" 0.0 "eq4:Freq" 1000.0 "eq4:Q" 1.00 "eq4:Gain" 0.0 "eq5:Freq" 1000.0 "eq5:Q" 1.00 "eq5:Gain" 0.0 "eq6:Freq" 1000.0 "eq6:Q" 1.00 "eq6:Gain" 0.0 "eq7:Freq" 1000.0 "eq7:Q" 1.00 "eq7:Gain" 0.0 "treb:Freq" 10000.0 "treb:Q" 0.70 "treb:Gain" 0.0 "gain:Freq" 20.0 "gain:Q" 0.707 "gain:Gain" 0.0 ] }'
+            ;;
+        *)
+            return 1
+            ;;
+    esac
 }
 
+notify_osd_async() {
+    local label="$1"
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -a "Dell MaxxAudio" -i audio-speakers \
+            -t 800 \
+            -h boolean:transient:true \
+            -h string:x-canonical-private-synchronous:dell5323-audio-mode \
+            "MaxxAudio Mode" "$label" >/dev/null 2>&1 &
+    elif command -v gdbus >/dev/null 2>&1; then
+        gdbus call --session \
+            --dest org.freedesktop.Notifications \
+            --object-path /org/freedesktop/Notifications \
+            --method org.freedesktop.Notifications.Notify \
+            "Dell MaxxAudio" 0 "audio-speakers" "MaxxAudio Mode" "$label" \
+            "[]" "{'transient': <true>, 'x-canonical-private-synchronous': <'dell5323-audio-mode'>}" \
+            800 >/dev/null 2>&1 &
+    fi
+}
 
-def notify_osd(mode_label: str) -> None:
-    if shutil.which("notify-send"):
-        try:
-            res = subprocess.run(
-                [
-                    "notify-send",
-                    "-a", "Dell MaxxAudio",
-                    "-i", "audio-speakers",
-                    "-t", "800",
-                    "-h", "boolean:transient:true",
-                    "-h", "string:x-canonical-private-synchronous:dell5323-audio-mode",
-                    "MaxxAudio Mode",
-                    mode_label,
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=1.5,
-                check=False,
-            )
-            if res.returncode == 0:
-                return
-        except (OSError, subprocess.SubprocessError):
-            pass
+get_saved_mode() {
+    if [ -r "$STATE_FILE" ]; then
+        local m
+        read -r m < "$STATE_FILE" || true
+        case "$m" in
+            maxxsense|music|movies|voice|gaming|off) echo "$m"; return 0 ;;
+        esac
+    fi
+    echo "maxxsense"
+}
 
-    if shutil.which("gdbus"):
-        try:
-            subprocess.run(
-                [
-                    "gdbus", "call", "--session",
-                    "--dest", "org.freedesktop.Notifications",
-                    "--object-path", "/org/freedesktop/Notifications",
-                    "--method", "org.freedesktop.Notifications.Notify",
-                    "Dell MaxxAudio",
-                    "0",
-                    "audio-speakers",
-                    "MaxxAudio Mode",
-                    mode_label,
-                    "[]",
-                    "{'transient': <true>, 'x-canonical-private-synchronous': <'dell5323-audio-mode'>}",
-                    "800",
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=1.5,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            pass
+# Cold-path only (startup / cache miss): discover live PipeWire node IDs via pw-dump
+discover_nodes() {
+    python3 - <<'PYEOF'
+import json, subprocess, sys
+try:
+    objs = json.loads(subprocess.check_output(["pw-dump"], text=True, stderr=subprocess.DEVNULL, timeout=2.0))
+except Exception:
+    sys.exit(1)
 
+sink_id = playback_id = hw_id = default_sink = ""
+ctrl_ids = []
+for obj in objs:
+    otype = obj.get("type", "")
+    oid = obj.get("id")
+    if otype == "PipeWire:Interface:Metadata":
+        if (obj.get("props") or {}).get("metadata.name") == "default":
+            for item in obj.get("metadata") or []:
+                if item.get("key") == "default.audio.sink" and isinstance(item.get("value"), dict):
+                    default_sink = item["value"].get("name", "")
+        continue
+    if otype != "PipeWire:Interface:Node" or oid is None:
+        continue
+    oinfo = obj.get("info") or {}
+    nname = (oinfo.get("props") or {}).get("node.name", "")
+    if nname == "dell5323_maxxaudio_sink":
+        sink_id = str(oid)
+    elif nname == "dell5323_maxxaudio_playback":
+        playback_id = str(oid)
+    elif nname == "alsa_output.pci-0000_00_1b.0.analog-stereo":
+        hw_id = str(oid)
+    if nname in ("dell5323_maxxaudio_sink", "dell5323_maxxaudio_playback"):
+        for pb in (oinfo.get("params") or {}).get("Props") or []:
+            plist = pb.get("params")
+            if isinstance(plist, list) and "hpf:Freq" in plist:
+                ctrl_ids.append(str(oid))
+                break
 
-def get_saved_mode() -> str:
-    try:
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            mode = f.read().strip().lower()
-            if mode in PRESET_PARAMS:
-                return mode
-    except OSError:
-        pass
-    return "maxxsense"
+ctrl = ctrl_ids[0] if ctrl_ids else (sink_id or playback_id)
+print(f"CTRL_ID={ctrl}")
+print(f"SINK_ID={sink_id}")
+print(f"PLAYBACK_ID={playback_id}")
+print(f"HW_ID={hw_id}")
+print(f"DEFAULT_SINK={default_sink}")
+PYEOF
+}
 
+cold_init_and_apply() {
+    local target="$1"
+    local allow_start="$2"
+    local payload="$3"
+    local CTRL_ID="" SINK_ID="" PLAYBACK_ID="" HW_ID="" DEFAULT_SINK=""
+    local info=""
 
-def inspect_pipewire() -> dict:
-    """Query pw-dump to locate the live filter-chain, virtual sink, and CS4213 HW sink."""
-    info = {
-        "sink_id": None,
-        "playback_id": None,
-        "ctrl_ids": [],
-        "hw_sink_id": None,
-        "default_sink_name": None,
-    }
-    if not shutil.which("pw-dump"):
-        return info
+    info="$(discover_nodes 2>/dev/null || true)"
+    eval "$info"
 
-    try:
-        raw = subprocess.check_output(
-            ["pw-dump"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-            timeout=2.0,
-        )
-        objs = json.loads(raw)
-    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
-        return info
+    if [ -z "$SINK_ID" ]; then
+        if [ "$allow_start" -eq 1 ]; then
+            systemctl --user start "$SERVICE_NAME" >/dev/null 2>&1 || true
+        fi
+        local i
+        for i in $(seq 1 40); do
+            sleep 0.05
+            info="$(discover_nodes 2>/dev/null || true)"
+            CTRL_ID="" SINK_ID="" PLAYBACK_ID="" HW_ID="" DEFAULT_SINK=""
+            eval "$info"
+            [ -n "$SINK_ID" ] && break
+        done
+    fi
 
-    for obj in objs:
-        otype = obj.get("type", "")
-        oid = obj.get("id")
-        if otype == "PipeWire:Interface:Metadata":
-            props = obj.get("props") or {}
-            if props.get("metadata.name") == "default":
-                for item in obj.get("metadata") or []:
-                    if item.get("key") == "default.audio.sink":
-                        val = item.get("value")
-                        if isinstance(val, dict):
-                            info["default_sink_name"] = val.get("name")
-            continue
+    [ -n "$CTRL_ID" ] || return 1
 
-        if otype != "PipeWire:Interface:Node" or oid is None:
-            continue
+    # Cache the control node ID for ~5 ms zero-overhead future switches
+    printf '%s\n' "$CTRL_ID" > "$CACHE_FILE"
 
-        oinfo = obj.get("info") or {}
-        nprops = oinfo.get("props") or {}
-        nname = nprops.get("node.name", "")
+    # Set CS4213 hardware sink to unity 100% & default sink ONLY on cold init/restore
+    if command -v wpctl >/dev/null 2>&1; then
+        if [ -n "$HW_ID" ]; then
+            wpctl set-mute "$HW_ID" 0 >/dev/null 2>&1 || true
+            wpctl set-volume "$HW_ID" 1.0 >/dev/null 2>&1 || true
+        fi
+        if [ -n "$SINK_ID" ] && [ "$DEFAULT_SINK" != "$VIRT_SINK_NAME" ]; then
+            wpctl set-default "$SINK_ID" >/dev/null 2>&1 || true
+        fi
+    elif command -v pactl >/dev/null 2>&1; then
+        pactl set-sink-mute "$HW_SINK_NAME" 0 >/dev/null 2>&1 || true
+        pactl set-sink-volume "$HW_SINK_NAME" 100% >/dev/null 2>&1 || true
+        if [ "$DEFAULT_SINK" != "$VIRT_SINK_NAME" ]; then
+            pactl set-default-sink "$VIRT_SINK_NAME" >/dev/null 2>&1 || true
+        fi
+    fi
 
-        if nname == VIRT_SINK_NAME:
-            info["sink_id"] = oid
-        elif nname == VIRT_PLAYBACK_NAME:
-            info["playback_id"] = oid
-        elif nname == HW_SINK_NAME:
-            info["hw_sink_id"] = oid
+    timeout 1 pw-cli set-param "$CTRL_ID" Props "$payload" >/dev/null 2>&1
+}
 
-        if nname in (VIRT_SINK_NAME, VIRT_PLAYBACK_NAME):
-            params_props = (oinfo.get("params") or {}).get("Props") or []
-            for pblock in params_props:
-                plist = pblock.get("params")
-                if isinstance(plist, list) and "hpf:Freq" in plist:
-                    info["ctrl_ids"].append(oid)
-                    break
+apply_mode() {
+    local target="${1,,}"
+    local quiet="${2:-0}"
+    local allow_start="${3:-1}"
+    local force_cold="${4:-0}"
+    local payload
 
-    return info
+    if ! payload="$(preset_payload "$target")"; then
+        echo "ERROR: Unknown mode '$target'. Valid modes: ${MODES[*]}" >&2
+        exit 1
+    fi
 
+    mkdir -p "$USER_DIR"
 
-def ensure_service_running(allow_start: bool = True) -> dict:
-    """Start persistent filter-chain service only if it is not already live."""
-    pw = inspect_pipewire()
-    if pw["sink_id"] is not None:
-        return pw
+    exec 9>"$LOCK_FILE"
+    if command -v flock >/dev/null 2>&1; then
+        flock -w 1 9 || true
+    fi
 
-    if allow_start:
-        subprocess.run(
-            ["systemctl", "--user", "start", SERVICE_NAME],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-    for _ in range(40):
-        time.sleep(0.05)
-        pw = inspect_pipewire()
-        if pw["sink_id"] is not None:
-            return pw
-    return pw
+    printf '%s\n' "$target" > "$STATE_FILE"
 
+    local ok=0
+    # Ultra-fast hot path: single pw-cli call using cached node ID (no pw-dump, no wpctl)
+    if [ "$force_cold" -eq 0 ] && [ -r "$CACHE_FILE" ]; then
+        local cached_id=""
+        read -r cached_id < "$CACHE_FILE" || true
+        if [[ "$cached_id" =~ ^[0-9]+$ ]]; then
+            if timeout 1 pw-cli set-param "$cached_id" Props "$payload" >/dev/null 2>&1; then
+                ok=1
+            fi
+        fi
+    fi
 
-def ensure_routing_and_unity(pw: dict) -> None:
-    """Ensure CS4213 hardware sink is unmuted at unity 100% and virtual sink is default."""
-    hw_id = pw.get("hw_sink_id")
-    sink_id = pw.get("sink_id")
-    default_name = pw.get("default_sink_name")
+    if [ "$ok" -ne 1 ]; then
+        if cold_init_and_apply "$target" "$allow_start" "$payload"; then
+            ok=1
+        fi
+    fi
 
-    if shutil.which("wpctl"):
-        if hw_id is not None:
-            subprocess.run(["wpctl", "set-mute", str(hw_id), "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-            subprocess.run(["wpctl", "set-volume", str(hw_id), "1.0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        if sink_id is not None and default_name != VIRT_SINK_NAME:
-            subprocess.run(["wpctl", "set-default", str(sink_id)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    elif shutil.which("pactl"):
-        subprocess.run(["pactl", "set-sink-mute", HW_SINK_NAME, "0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        subprocess.run(["pactl", "set-sink-volume", HW_SINK_NAME, "100%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        if default_name != VIRT_SINK_NAME:
-            subprocess.run(["pactl", "set-default-sink", VIRT_SINK_NAME], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    local label
+    label="$(pretty_name "$target")"
+    [ "$quiet" -eq 0 ] && notify_osd_async "$label"
 
+    if [ "$ok" -ne 1 ]; then
+        echo "WARNING: Could not live-update PipeWire node for '$target'. Check: systemctl --user status $SERVICE_NAME" >&2
+        exit 1
+    fi
+    echo "Audio mode set to: $label ($target) [live]"
+}
 
-def build_props_payload(mode: str) -> str:
-    tokens = []
-    for k, v in PRESET_PARAMS[mode].items():
-        tokens.append(f'"{k}" {v}')
-    return "{ params = [ " + " ".join(tokens) + " ] }"
+cycle_mode() {
+    local cur next="${MODES[0]}" i
+    cur="$(get_saved_mode)"
+    for i in "${!MODES[@]}"; do
+        if [ "${MODES[$i]}" = "$cur" ]; then
+            next="${MODES[$(( (i + 1) % ${#MODES[@]} ))]}"
+            break
+        fi
+    done
+    apply_mode "$next" 0 1 0
+}
 
-
-def apply_live_params(pw: dict, mode: str) -> bool:
-    if not shutil.which("pw-cli"):
-        return False
-
-    targets = list(pw["ctrl_ids"])
-    if not targets:
-        for fallback in (pw.get("sink_id"), pw.get("playback_id")):
-            if fallback is not None and fallback not in targets:
-                targets.append(fallback)
-    if not targets:
-        return False
-
-    payload = build_props_payload(mode)
-    ok = False
-    for node_id in targets:
-        res = subprocess.run(
-            ["pw-cli", "set-param", str(node_id), "Props", payload],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=1.5,
-            check=False,
-        )
-        if res.returncode == 0:
-            ok = True
-    return ok
-
-
-def apply_mode(target: str, quiet: bool = False, allow_start: bool = True) -> int:
-    target = target.strip().lower()
-    if target not in PRESET_PARAMS:
-        print(f"ERROR: Unknown mode '{target}'. Valid modes: {' '.join(MODES)}", file=sys.stderr)
-        return 1
-
-    os.makedirs(USER_DIR, exist_ok=True)
-    with open(LOCK_FILE, "w", encoding="utf-8") as lf:
-        try:
-            fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
-        except OSError:
-            pass
-
-        with open(STATE_FILE, "w", encoding="utf-8") as sf:
-            sf.write(target + "\n")
-
-        pw = ensure_service_running(allow_start=allow_start)
-        ensure_routing_and_unity(pw)
-        applied = apply_live_params(pw, target)
-
-        label = PRETTY_NAMES[target]
-        if not quiet:
-            notify_osd(label)
-
-        if not applied:
-            print(f"WARNING: Could not live-update PipeWire node for mode '{target}'. Check `systemctl --user status {SERVICE_NAME}`.", file=sys.stderr)
-            return 1
-
-        print(f"Audio mode set to: {label} ({target}) [live]")
-        return 0
-
-
-def cycle_mode() -> int:
-    cur = get_saved_mode()
-    idx = MODES.index(cur) if cur in MODES else -1
-    nxt = MODES[(idx + 1) % len(MODES)]
-    return apply_mode(nxt, quiet=False)
-
-
-def show_status() -> int:
-    cur = get_saved_mode()
-    pw = inspect_pipewire()
-    print(f"Mode           : {cur} ({PRETTY_NAMES[cur]})")
-    print(f"Virtual Sink   : id={pw['sink_id']} ({VIRT_SINK_NAME})")
-    print(f"Playback Node  : id={pw['playback_id']} ({VIRT_PLAYBACK_NAME})")
-    print(f"Control Node(s): {pw['ctrl_ids']}")
-    print(f"CS4213 HW Sink : id={pw['hw_sink_id']} ({HW_SINK_NAME})")
-    print(f"Default Sink   : {pw['default_sink_name']}")
-    return 0
-
-
-def main() -> int:
-    cmd = sys.argv[1].lower() if len(sys.argv) >= 2 else "get"
-    if cmd == "get":
-        cur = get_saved_mode()
-        print(f"{cur} ({PRETTY_NAMES[cur]})")
-        return 0
-    if cmd == "list":
-        for m in MODES:
-            print(m)
-        return 0
-    if cmd == "status":
-        return show_status()
-    if cmd == "restore":
-        # Invoked by ExecStartPost: poll for the just-started node without re-invoking systemctl
-        return apply_mode(get_saved_mode(), quiet=True, allow_start=False)
-    if cmd == "set":
-        if len(sys.argv) < 3:
-            print(f"Usage: {sys.argv[0]} set <{'|'.join(MODES)}>", file=sys.stderr)
-            return 1
-        return apply_mode(sys.argv[2], quiet=False)
-    if cmd in ("cycle", "next"):
-        return cycle_mode()
-
-    print(f"Usage: {sys.argv[0]} {{get|list|status|set <mode>|cycle|restore}}", file=sys.stderr)
-    return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+cmd="${1:-get}"
+case "$cmd" in
+    get)
+        cur="$(get_saved_mode)"
+        echo "$cur ($(pretty_name "$cur"))"
+        ;;
+    list)
+        printf '%s\n' "${MODES[@]}"
+        ;;
+    status)
+        cur="$(get_saved_mode)"
+        echo "Mode           : $cur ($(pretty_name "$cur"))"
+        echo "Cached Ctrl ID : $(cat "$CACHE_FILE" 2>/dev/null || echo none)"
+        discover_nodes 2>/dev/null || echo "PipeWire query failed"
+        ;;
+    restore)
+        # Invoked by ExecStartPost: initialize routing & unity gain once without re-invoking systemctl
+        apply_mode "$(get_saved_mode)" 1 0 1
+        ;;
+    set)
+        [ $# -ge 2 ] || { echo "Usage: $0 set <${MODES[*]}>" >&2; exit 1; }
+        apply_mode "$2" 0 1 0
+        ;;
+    cycle|next)
+        cycle_mode
+        ;;
+    *)
+        echo "Usage: $0 {get|list|status|set <mode>|cycle|restore}" >&2
+        exit 1
+        ;;
+esac

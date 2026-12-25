@@ -85,6 +85,9 @@ def notify_saved(action: str) -> None:
 
 
 def run_gtk4_ui(current_action: str) -> int:
+    # Force pure CPU Cairo renderer on Intel HD Graphics 4000 (Ivy Bridge)
+    # to prevent Mesa/Vulkan/NGL i915 GPU hangs while video is playing.
+    os.environ["GSK_RENDERER"] = "cairo"
     import gi
 
     gi.require_version("Gtk", "4.0")
@@ -314,7 +317,8 @@ def main() -> int:
     cfg = read_config()
     current = cfg["buttons"].get("KEY_PROG3", "toggle-mic-mute")
 
-    for ui_fn in (run_gtk4_ui, run_gtk_ui):
+    # Prefer GTK 3 first (zero-hang on Ivy Bridge HD 4000), then GTK 4 (Cairo), then Zenity
+    for ui_fn in (run_gtk_ui, run_gtk4_ui):
         try:
             return ui_fn(current)
         except Exception:
