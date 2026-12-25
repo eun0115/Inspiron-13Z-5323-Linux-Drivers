@@ -18,14 +18,13 @@
 - [ ] Manual observation of all 3 dedicated physical buttons in Windows (`MANUAL-BUTTON-OBSERVATIONS.txt` currently blank)
 - [ ] *(Optional)* Copy `C:\Windows\System32\DriverStore\FileRepository\cl_audio.inf_amd64_*` (`6.24.14.1`) from a short path to avoid Windows 260-char `MAX_PATH` truncation encountered during `Collect-Drivers.ps1`
 
-## 3. Linux Validation Matrix (Planned)
+## 3. Linux Validation Matrix (Ubuntu 26.04.1 LTS, Kernel `7.0.0-56-generic`)
 
-| Feature Area | Subproject | Baseline Ubuntu Behavior | Patched Behavior | Verified Kernel(s) |
+| Feature Area | Subproject | Baseline Ubuntu Behavior | Round 1 Live Test (`2026-12-25`) | Round 2 Fixes Queued |
 | :--- | :--- | :--- | :--- | :--- |
-| PS/2 E7/EC detection & multi-touch | Project A (`alps-touchpad`) | `TBD` | `TBD` | `TBD` |
-| Palm rejection, tapping, 2F/3F gestures | Project A (`alps-touchpad`) | `TBD` | `TBD` | `TBD` |
-| CS4213 speakers, mic & jack detection | Project B (`maxxaudio`) | `TBD` | `TBD` | `TBD` |
-| MaxxAudio 4 (`5B_MA4`) EQ & profile switching | Project B (`maxxaudio`) | `TBD` | `TBD` | `TBD` |
-| Dedicated Physical Button 1 | Project C (`dedicated-buttons`) | `TBD` | `TBD` | `TBD` |
-| Dedicated Physical Button 2 | Project C (`dedicated-buttons`) | `TBD` | `TBD` | `TBD` |
-| Dedicated Physical Button 3 | Project C (`dedicated-buttons`) | `TBD` | `TBD` | `TBD` |
+| PS/2 `ALPS_PROTO_V5` glide & pressure | Project A (`alps-touchpad`) | Works with default `psmouse` | `AttrPressureRange=25:15` + `AttrThumbPressureThreshold=85` felt stiff and required hard pressing | Lowered to `AttrPressureRange=10:8`, raised `AttrPalmPressureThreshold=120`, removed thumb clamp, set GNOME `speed=0.35` (`beed6e3`) |
+| CS4213 HDA codec + MaxxAudio 4 DSP loudness | Project B (`maxxaudio`) | Raw speakers sound thin/harsh | EQ sounds noticeably better than default when over-amplified, but started quiet (HW sink stuck at `40%` + missing makeup gain) | Added `+4.5 dB` (`+5.5 dB` Voice) flat makeup gain + sets underlying CS4213 sink to unity `100%` (`4452908`) |
+| MaxxAudio 4 live profile switching & OSD | Project B (`maxxaudio`) | No native switcher | Mode switch did not apply cleanly until popup closed (`wpctl` box-drawing `│` broke `$1` ID parsing; blocking `notify-send` with no `-t`) | Fixed `wpctl` numeric ID regex, added `flock` + 40 ms fast polling + async `-t 800` transient OSD (`4452908`) |
+| Dedicated Physical Button 1 (Settings / QuickSet GUI) | Project C (`dedicated-buttons`) | Unbound (`Quickstart Button 1` `KEY_UNKNOWN`) | Works after reboot | Added native GTK 4 UI + `graphical-session.target` env propagation (`05dda59`) |
+| Dedicated Physical Button 2 (MaxxAudio cycle) | Project C (`dedicated-buttons`) | Unmapped `dell_wmi 0xe02a` | Works after reboot | Lowered debounce to `0.18s` for snappy cycling (`05dda59`) |
+| Dedicated Physical Button 3 (Instant Launch / Mic Mute) | Project C (`dedicated-buttons`) | Unmapped `atkbd 0x60` | Toggles mic mute after reboot, but OSD notification did not appear | Made `notify-send` synchronous (`timeout=1.5`, `-t 900`, `transient:true`) + `gdbus` fallback so GNOME doesn't reap child process (`05dda59`) |
