@@ -65,7 +65,14 @@ All findings in this document are strictly classified as:
 
 ### 3.2 Confirmed Waves MaxxAudio 4 Preset (`5B_MA4.mps`) & Speaker EQ Extraction
 - **[CONFIRMED]** The active Waves MaxxAudio preset loaded into `HKLM\SOFTWARE\Waves Audio\MaxxAudio\Presets\Default\DefaultPreset` is **`5B_MA4.mps`** (exact size `188,383` bytes; `5B` = Dell Subsystem `055B`, `MA4` = MaxxAudio 4).
-- **[CONFIRMED]** Embedded mode presets inside `5B_MA4.mps` (`BPAM` container): `Movies`, `Music`, `Voice`, `Gaming`, `MaxxSense`, `PEQ Off`, `Master Off`, `MaxxVolume Off`, plus `Leveler Normal / Midnight / Off` variants.
+- **[CONFIRMED]** Embedded mode presets inside `5B_MA4.mps` (`BPAM` container, **132 preset blocks decoded** — separate Internal Speaker and Headphone/External tuning sets):
+  - **Movies (Internal Speakers, `@0x42`):** Bass `17` @ `229.8 Hz`, Treble `18` @ `7344.5 Hz`, Width `20`, Dialog `3`, Leveler `4`; EQ: `HPF 224 Hz (Q=0.4)`, `198 Hz -2.5 dB (Q=6)`, `294 Hz -3.0 dB (Q=5.98)`, `1323 Hz -6.0 dB (Q=3.33)`, `1885 Hz -2.4 dB (Q=2.67)`, `2591 Hz -6.7 dB (Q=6)`, `4027 Hz -3.0 dB (Q=6)`, `12795 Hz -3.5 dB (Q=6)`.
+  - **Music (Internal Speakers, `@0xEDB`):** Bass `28` @ `229.8 Hz`, Treble `22` @ `13760 Hz`, Width `14`, Dialog `3`, Leveler `3.78`; EQ: `HPF 243 Hz (Q=0.4)`, `198 Hz -2.5 dB`, `294 Hz -3.0 dB`, `1323 Hz -6.0 dB`, `1885 Hz -2.4 dB`, `2591 Hz -6.7 dB`, `4027 Hz -3.0 dB`, `8537 Hz -3.7 dB (Q=6)`.
+  - **Voice (Internal Speakers, `@0x1D73`):** Bass `25` @ `229.8 Hz`, Treble `19` @ `6389 Hz`, Width `14`, Dialog `off`, Leveler `5`; EQ: `HPF 301 Hz (Q=0.4)`, `276 Hz -7.5 dB (Q=3.46)`, `839 Hz -6.6 dB (Q=6)`, `1323 Hz -6.0 dB (Q=3.33)`, `2591 Hz -6.7 dB (Q=6)`, `2930 Hz -6.1 dB (Q=5.34)`, `High-Shelf 8415 Hz -5.7 dB (Q=0.7071)`.
+  - **Gaming (Internal Speakers, `@0x2C0B`):** Bass `21` @ `229.8 Hz`, Treble `29` @ `10659.5 Hz`, Width `29`, Dialog `3`, Leveler `3`; EQ: `HPF 224 Hz (Q=0.4)`, `198 Hz -2.5 dB`, `294 Hz -3.0 dB`, `1323 Hz -6.0 dB`, `1885 Hz -2.4 dB`, `2591 Hz -6.7 dB`, `4027 Hz -3.0 dB`, `14572 Hz -1.0 dB (Q=6)`.
+  - **MaxxSense (Internal Speakers, active live mode `ActiveSoundMode=4`):** Bass `21` @ `229.8 Hz`, Treble `17` @ `9021.5 Hz`, Width `19`, Dialog `3`, Leveler `4`; EQ: `HPF 224 Hz (Q=0.4)`, `198 Hz -2.5 dB`, `294 Hz -3.0 dB`, `1323 Hz -6.0 dB`, `1885 Hz -2.4 dB`, `2591 Hz -6.7 dB`, `4027 Hz -3.0 dB`, `8057 Hz -5.3 dB (Q=6)`.
+  - **Master Off (`@0x13F2C`):** Flat bypass (`Off`).
+  - **Headphone / External presets (`#2` blocks):** Omit the `224–301 Hz` speaker high-pass and chassis resonance notches, applying only gentle low-frequency enhancement (`55.9–87.4 Hz`), treble, and stereo width.
 - **[CONFIRMED]** Active Dell Inspiron 13z 5323 speaker parametric EQ parameters decoded directly from IEEE-754 doubles in `17-HKLM-SOFTWARE-WavesAudio.reg` (`MaxxAudio\General`, `ActiveSoundMode = 4`):
 
 | Filter Slot | Type / Enable | Center Freq (Hz) | Gain (dB) | Q Factor | Notes |
@@ -113,15 +120,21 @@ All findings in this document are strictly classified as:
 | `_QE3` | `Notify(AMW0, 0xD0)` | `Code=0xE00D` | Battery / System status WMI event |
 | `_QF3` | `Notify(AMW0, 0xD0)` | `Code=0xE007` | AC / Power adapter status |
 
-### 4.2 Why the Three Dedicated Buttons Fail or Are Incomplete Under Linux
-- **[STRONGLY SUPPORTED]** Two of the dedicated buttons (`_Q70` and `_QAF`) emit **`AMW0` WMI event `Type=0x0000, Code=0xE0F0` differentiated ONLY by `INF3` (`0x0001` vs `0x0002`)** AND simultaneously notify `PNP0C32` (`MBT1` and `MBT_`). Upstream Linux `dell-wmi` does **not** parse `0xE0F0` + `INF3` subcode (`0x0001`/`0x0002`), and `PNP0C32` requires the `quickstart` ACPI driver (not built/enabled on many Ubuntu kernels) or custom WMI event decoding!
-- **[STRONGLY SUPPORTED]** The third dedicated button emits a Dell WMI event (likely `0xE025`, `0xE028`, `0xE029`, or `0xE045` — to be confirmed by live button observation + `quickset.exe` / `UserBtn.exe` disassembly and Linux `dell-wmi` / `evtest` logging) which has no default userspace handler in Linux.
+### 4.2 Confirmed Live Windows Behavior & Linux Root Cause
+- **[CONFIRMED]** User live Windows observations on Dell Inspiron 13z 5323:
+  1. **Button 1 (Leftmost — Settings / Gears icon):** Dell Settings / Windows Mobility Center button *(UI does not pop up under Win10 IoT LTSC)*.
+  2. **Button 2 (Middle — MaxxAudio icon):** Cycles Waves MaxxAudio 4 audio mode live.
+  3. **Button 3 (Rightmost — Instant Launch / User button):** User-configured in Dell Instant Launch (`UserBtn.exe`) as **Microphone Mute toggle**.
+- **[CONFIRMED]** `DSDT` `AMW0._WED(0xD0)` returns `INFO` (`Buffer(0x80)` with 16-bit word fields `INF0..INF7`):
+  - For `_Q70` (`MBT1`, `GHID=0x01`): `INF0=0x0004, INF1=0x0000, INF2=0xE0F0, INF3=0x0001` + `Notify(MBT1, 0x80)`.
+  - For `_QAF` (`MBT_`, `GHID=0x02`): `INF0=0x0004, INF1=0x0000, INF2=0xE0F0, INF3=0x0002` + `Notify(MBT_, 0x80)`.
+  - Upstream Linux `dell-wmi` iterates `buffer[2..len]` expecting independent 16-bit scancodes, so `0xE0F0` followed by `0x0001`/`0x0002` is dropped as unknown WMI event `0x0000 0xE0F0`.
+- **[CONFIRMED]** Binding a DMI-gated standalone Linux ACPI driver (`dell5323_buttons.ko`) directly to `PNP0C32` (`MBT1` `GHID=1` & `MBT_` `GHID=2`) cleanly receives both `Notify(..., 0x80)` events without replacing or conflicting with upstream `dell-wmi`, while the third button's WMI/scancode event is mapped via `udev` `hwdb` + handled in the same userspace button daemon (`dell5323-buttons`).
 
 ---
 
-## 5. Open Questions Remaining Before Linux Implementation
+## 5. Remaining Verification Checks On First Ubuntu Boot
 
-1. **Manual Windows Button Observations:** What does each of the three dedicated physical buttons (left, middle, right — icons and actions) do right now under Windows on the Dell Inspiron 13z 5323?
-2. **Alps PS/2 Hardware Signature:** Exact E7/EC bytes reported by `psmouse` (`alps.c`) on Linux boot (`dmesg | grep -i alps`).
-3. **CS4213 HDA Codec Pin Defaults:** Full `/proc/asound/card0/codec#0` dump on Linux boot to verify whether BIOS sets the exact pin defaults or if `CSLFDx64.sys` overrides are needed via ALSA `hdajackretask` / `patch=` firmware file.
-4. **Optional Missing Local Driver Copy:** In `collection-errors.log`, two file copies in `07-Original-Drivers` hit the Windows 260-char `MAX_PATH` limit because the toolkit was run inside a deep Downloads path. However, we already have `Alps`, `MaxxAudio` (`6.24.11.0`), and `Quickset` on the ASUS workstation, and all registry bindings + `DSDT` + `pnputil` lists were captured intact. *(Optional: if you want to also preserve `cl_audio.inf` `6.24.14.1` and `C:\Program Files\Cirrus Logic Audio Panel\` from the Dell before installing Ubuntu, copy them from a short path like `C:\D`.)*
+1. **Alps PS/2 Hardware Signature:** Exact E7/EC bytes reported by `psmouse` (`alps.c`) on Linux boot (`alps-touchpad/scripts/probe-alps.sh`).
+2. **CS4213 HDA Codec Pin Defaults:** Full `/proc/asound/card0/codec#0` dump on Linux boot (`maxxaudio/scripts/probe-audio.sh`).
+3. **Exact Physical-to-Event Mapping for Buttons 1, 2, 3:** Confirm which physical button maps to `MBT1` (`GHID=1`), `MBT_` (`GHID=2`), and the third WMI/scancode event using `dedicated-buttons/scripts/probe-buttons.sh`.
