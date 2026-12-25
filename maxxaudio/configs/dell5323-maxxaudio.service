@@ -1,0 +1,15 @@
+[Unit]
+Description=Dell Inspiron 13z 5323 Native MaxxAudio 4 PipeWire DSP Filter Chain
+After=pipewire.service wireplumber.service
+Wants=pipewire.service
+PartOf=pipewire.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/pipewire -c /usr/share/dell5323-maxxaudio/pipewire/dell5323-maxxaudio.conf
+ExecStartPost=-/usr/local/bin/dell5323-audio-mode restore
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

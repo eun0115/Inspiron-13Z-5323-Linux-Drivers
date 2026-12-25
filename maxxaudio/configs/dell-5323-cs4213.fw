@@ -1,0 +1,21 @@
+# Dell Inspiron 13z 5323 — Cirrus Logic CS4213 HDA Codec Early Patch
+# Extracted from live Windows registry (HDAudio.Cirrus_CONF_1028055B_4213 / CSLFDx64.sys)
+# Hardware ID: HDAUDIO\FUNC_01&VEN_1013&DEV_4213&SUBSYS_1028055B&REV_1001
+#
+# Install to: /lib/firmware/dell-5323-cs4213.fw
+# Enabled by: /etc/modprobe.d/dell-5323-cs4213.conf
+
+[codec]
+0x10134213 0x1028055b 0
+
+[verb]
+# NID 0x01 SET_POWER_STATE -> D0 (0x00170500)
+0x01 0x705 0x0000
+# NID 0x09 (Vendor Widget) SET_PROC_STATE -> enable coef access (0x00970301)
+0x09 0x703 0x0001
+# NID 0x09 Coef 0x0001 = 0x0400 (0x00950001 / 0x00940400)
+0x09 0x500 0x0001
+0x09 0x400 0x0400
+# NID 0x09 Coef 0x0005 = 0x0200 (0x00950005 / 0x00940200)
+0x09 0x500 0x0005
+0x09 0x400 0x0200
