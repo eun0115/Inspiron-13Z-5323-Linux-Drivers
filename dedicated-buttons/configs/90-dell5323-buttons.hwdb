@@ -1,10 +1,13 @@
 # Dell Inspiron 13z 5323 — Dedicated Physical Button 3 (Instant Launch) hwdb keymap
-# Confirmed by Ubuntu 26.04 baseline probe:
+# Confirmed by Ubuntu 26.04 baseline probe & live testing:
 #   atkbd serio0: Unknown key pressed (translated set 2, code 0x60 on isa0060/serio0).
-# Maps PS/2 scancode 0x60 -> KEY_PROG3 (XF86Launch3 in GNOME/XKB).
+# IMPORTANT: The Dell 5323 EC sends ONLY a make (press) scancode 0x60 with NO
+# break (release) scancode! The leading '!' enables atkbd force_release so the
+# kernel immediately synthesizes EV_KEY release (value=0) and prevents stuck-key
+# auto-repeat storms in GNOME.
 #
 # Install to: /etc/udev/hwdb.d/90-dell5323-buttons.hwdb
-# Apply with: sudo systemd-hwdb update && sudo udevadm trigger
+# Apply with: sudo systemd-hwdb update && sudo udevadm trigger --sysname-match="event*"
 
 evdev:atkbd:dmi:bvn*:bvr*:bd*:svnDell*:pnInspiron*5323*
- KEYBOARD_KEY_60=prog3
+ KEYBOARD_KEY_60=!prog3

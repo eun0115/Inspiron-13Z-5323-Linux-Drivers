@@ -19,14 +19,17 @@ if [[ "$PROD_NAME" != *"5323"* && "${FORCE_INSTALL:-0}" != "1" ]]; then
     exit 1
 fi
 
-echo "=== 1. Installing udev hwdb keymap for Button 3 (atkbd 0x60 -> KEY_PROG3 / XF86Launch3) ==="
+echo "=== 1. Installing udev hwdb keymap for Button 3 (atkbd 0x60 -> !KEY_PROG3 with force_release) ==="
 install -D -m 0644 "$PROJ_DIR/configs/90-dell5323-buttons.hwdb" /etc/udev/hwdb.d/90-dell5323-buttons.hwdb
 systemd-hwdb update
 
 echo "=== 2. Installing scoped udev uaccess rule (Quickstart Button 1/2 + Dell WMI hotkeys) ==="
 install -D -m 0644 "$PROJ_DIR/configs/99-dell5323-buttons-input.rules" /etc/udev/rules.d/99-dell5323-buttons-input.rules
 udevadm control --reload-rules
-udevadm trigger --subsystem-match=input || true
+udevadm trigger --subsystem-match=input --sysname-match="event*" || true
+if [ -r /sys/devices/platform/i8042/serio0/force_release ]; then
+    echo "[OK] atkbd force_release list: $(cat /sys/devices/platform/i8042/serio0/force_release)"
+fi
 
 echo "=== 3. Installing config, Button 1 GUI, Button 3 runner, daemon, and systemd user unit ==="
 if [ ! -f /etc/dell5323-buttons.conf ]; then

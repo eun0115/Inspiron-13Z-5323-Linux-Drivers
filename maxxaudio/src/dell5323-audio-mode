@@ -64,7 +64,7 @@ notify_osd_async() {
             -t 800 \
             -h boolean:transient:true \
             -h string:x-canonical-private-synchronous:dell5323-audio-mode \
-            "MaxxAudio Mode" "$label" >/dev/null 2>&1 &
+            "MaxxAudio Mode" "$label" </dev/null >/dev/null 2>&1 9>&- &
     elif command -v gdbus >/dev/null 2>&1; then
         gdbus call --session \
             --dest org.freedesktop.Notifications \
@@ -72,7 +72,7 @@ notify_osd_async() {
             --method org.freedesktop.Notifications.Notify \
             "Dell MaxxAudio" 0 "audio-speakers" "MaxxAudio Mode" "$label" \
             "[]" "{'transient': <true>, 'x-canonical-private-synchronous': <'dell5323-audio-mode'>}" \
-            800 >/dev/null 2>&1 &
+            800 </dev/null >/dev/null 2>&1 9>&- &
     fi
 }
 

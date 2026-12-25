@@ -5,6 +5,22 @@ set -euo pipefail
 
 USER_CONFIG_PATH="${XDG_CONFIG_HOME:-$HOME/.config}/dell5323-buttons.conf"
 SYSTEM_CONFIG_PATH="/etc/dell5323-buttons.conf"
+LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/dell5323-button3.lock"
+STAMP_FILE="${XDG_RUNTIME_DIR:-/tmp}/dell5323-button3.stamp"
+
+# Defensive non-blocking lock + 200 ms cooldown so a stuck/repeating key can NEVER fork-bomb
+exec 8>"$LOCK_FILE"
+if command -v flock >/dev/null 2>&1; then
+    flock -n 8 || exit 0
+fi
+now_ms="$(date +%s%3N 2>/dev/null || echo 0)"
+if [ "$now_ms" != "0" ] && [ -r "$STAMP_FILE" ]; then
+    last_ms="$(cat "$STAMP_FILE" 2>/dev/null || echo 0)"
+    if [[ "$last_ms" =~ ^[0-9]+$ ]] && (( now_ms - last_ms < 200 )); then
+        exit 0
+    fi
+fi
+[ "$now_ms" != "0" ] && printf '%s\n' "$now_ms" > "$STAMP_FILE"
 
 notify_sync() {
     local title="$1" body="$2" icon="${3:-preferences-system}"
@@ -93,23 +109,23 @@ case "${action,,}" in
         ;;
     cycle-maxxaudio)
         if command -v dell5323-audio-mode >/dev/null 2>&1; then
-            dell5323-audio-mode cycle >/dev/null 2>&1 &
+            dell5323-audio-mode cycle </dev/null >/dev/null 2>&1 8>&- &
         else
             notify_sync "Dell MaxxAudio" "Install Project B (dell5323-audio-mode) first."
         fi
         ;;
     open-button3-config)
-        command -v dell5323-button-config >/dev/null 2>&1 && dell5323-button-config >/dev/null 2>&1 &
+        command -v dell5323-button-config >/dev/null 2>&1 && dell5323-button-config </dev/null >/dev/null 2>&1 8>&- &
         ;;
     open-settings)
         for cmd in gnome-control-center systemsettings xfce4-settings-manager; do
             if command -v "$cmd" >/dev/null 2>&1; then
-                "$cmd" >/dev/null 2>&1 &
+                "$cmd" </dev/null >/dev/null 2>&1 8>&- &
                 break
             fi
         done
         ;;
     *)
-        bash -c "$action" >/dev/null 2>&1 &
+        bash -c "$action" </dev/null >/dev/null 2>&1 8>&- &
         ;;
 esac
