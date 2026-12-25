@@ -1,0 +1,4 @@
+# Grant the active logged-in desktop session read access (uaccess) ONLY to the
+# Dell Inspiron 13z 5323 dedicated button and Dell WMI hotkey input devices.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Dell Inspiron 13z 5323 Dedicated Buttons", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Dell WMI hotkeys", TAG+="uaccess"

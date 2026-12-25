@@ -1,0 +1,12 @@
+[Unit]
+Description=Dell Inspiron 13z 5323 Dedicated Physical Buttons Handler
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/dell5323-buttons-daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
