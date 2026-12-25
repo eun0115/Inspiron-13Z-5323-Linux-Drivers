@@ -2,6 +2,7 @@
 Description=Dell Inspiron 13z 5323 Native MaxxAudio 4 PipeWire DSP Filter Chain
 After=pipewire.service wireplumber.service
 Wants=pipewire.service
+PartOf=pipewire.service
 
 [Service]
 Type=simple

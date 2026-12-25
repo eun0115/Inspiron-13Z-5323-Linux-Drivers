@@ -49,10 +49,13 @@ if [ -n "${SUDO_USER:-}" ]; then
     USER_UID="$(id -u "$SUDO_USER")"
     if [ -S "/run/user/$USER_UID/bus" ]; then
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
             systemctl --user daemon-reload || true
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
             systemctl --user enable dell5323-maxxaudio.service || true
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
             "$BIN_DST" set maxxsense || true
     fi
 fi

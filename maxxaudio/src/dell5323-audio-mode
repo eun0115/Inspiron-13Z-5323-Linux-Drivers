@@ -7,7 +7,10 @@ PRESET_DIR="/usr/share/dell5323-maxxaudio/pipewire"
 USER_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/dell5323-maxxaudio"
 STATE_FILE="$USER_DIR/current_mode"
 ACTIVE_LINK="$USER_DIR/active.conf"
+LOCK_FILE="$USER_DIR/switch.lock"
 SERVICE_NAME="dell5323-maxxaudio.service"
+HW_SINK_NAME="alsa_output.pci-0000_00_1b.0.analog-stereo"
+VIRT_SINK_NAME="dell5323_maxxaudio_sink"
 
 MODES=(maxxsense music movies voice gaming off)
 
@@ -26,9 +29,59 @@ pretty_name() {
 notify_osd() {
     local mode_label="$1"
     if command -v notify-send >/dev/null 2>&1; then
-        notify-send -a "Dell MaxxAudio" -i audio-speakers \
-            -h string:x-canonical-private-synchronous:dell5323-audio-mode \
-            "MaxxAudio Mode" "$mode_label" || true
+        (
+            notify-send -a "Dell MaxxAudio" -i audio-speakers \
+                -t 800 \
+                -h boolean:transient:true \
+                -h string:x-canonical-private-synchronous:dell5323-audio-mode \
+                "MaxxAudio Mode" "$mode_label" >/dev/null 2>&1 || true
+        ) &
+    fi
+}
+
+# Extract PipeWire numeric node ID from `wpctl status` Audio -> Sinks section.
+# Handles box-drawing prefix (`│`) and active marker (`*`), e.g. `│  *   57. Built-in Audio...`
+find_wpctl_sink_id() {
+    local needle="$1"
+    wpctl status 2>/dev/null \
+        | awk '/^Audio$/,/^Video$/' \
+        | awk '/Sinks:/,/Sources:/' \
+        | awk -v needle="$needle" '
+            index($0, needle) > 0 {
+                if (match($0, /[0-9]+\./)) {
+                    print substr($0, RSTART, RLENGTH - 1)
+                    exit
+                }
+            }
+        '
+}
+
+get_sink_volume_float() {
+    local sink_id="$1"
+    wpctl get-volume "$sink_id" 2>/dev/null | awk '{print $2}' | grep -E '^[0-9]+(\.[0-9]+)?$' || true
+}
+
+set_hw_sink_unity() {
+    # Prevent double volume attenuation when virtual MaxxAudio sink feeds CS4213 hardware sink
+    if command -v wpctl >/dev/null 2>&1; then
+        local hw_id
+        hw_id="$(find_wpctl_sink_id 'Built-in Audio Analog Stereo')"
+        if [ -n "$hw_id" ]; then
+            wpctl set-mute "$hw_id" 0 2>/dev/null || true
+            wpctl set-volume "$hw_id" 1.0 2>/dev/null || true
+        fi
+    elif command -v pactl >/dev/null 2>&1; then
+        pactl set-sink-mute "$HW_SINK_NAME" 0 2>/dev/null || true
+        pactl set-sink-volume "$HW_SINK_NAME" 100% 2>/dev/null || true
+    fi
+}
+
+move_streams_to_sink() {
+    local target_name="$1"
+    if command -v pactl >/dev/null 2>&1; then
+        pactl list short sink-inputs 2>/dev/null | awk '{print $1}' | while read -r sid; do
+            [ -n "$sid" ] && pactl move-sink-input "$sid" "$target_name" 2>/dev/null || true
+        done
     fi
 }
 
@@ -52,17 +105,51 @@ apply_mode() {
     fi
 
     mkdir -p "$USER_DIR"
+
+    # Serialize rapid Button 2 presses so systemd/PipeWire restarts never collide
+    exec 9>"$LOCK_FILE"
+    if command -v flock >/dev/null 2>&1; then
+        flock -w 2 9 || true
+    fi
+
+    # Capture current active sink volume before restarting/stopping so loudness stays smooth
+    local prev_vol=""
+    if command -v wpctl >/dev/null 2>&1; then
+        local old_virt_id
+        old_virt_id="$(find_wpctl_sink_id 'Dell 5323 MaxxAudio')"
+        if [ -n "$old_virt_id" ]; then
+            prev_vol="$(get_sink_volume_float "$old_virt_id")"
+        else
+            local old_hw_id
+            old_hw_id="$(find_wpctl_sink_id 'Built-in Audio Analog Stereo')"
+            if [ -n "$old_hw_id" ]; then
+                prev_vol="$(get_sink_volume_float "$old_hw_id")"
+            fi
+        fi
+    fi
+
     echo "$target" > "$STATE_FILE"
+
+    local label
+    label="$(pretty_name "$target")"
+    # Show fast non-blocking OSD immediately so switching feels instantaneous
+    notify_osd "$label"
 
     if [ "$target" = "off" ]; then
         systemctl --user stop "$SERVICE_NAME" 2>/dev/null || true
         rm -f "$ACTIVE_LINK"
-        # Restore hardware CS4213 sink as default
+        # Restore hardware CS4213 sink as default and copy previous volume (avoid 100% jump)
+        if command -v wpctl >/dev/null 2>&1; then
+            local hw_id
+            hw_id="$(find_wpctl_sink_id 'Built-in Audio Analog Stereo')"
+            if [ -n "$hw_id" ]; then
+                [ -n "$prev_vol" ] && wpctl set-volume "$hw_id" "$prev_vol" 2>/dev/null || true
+                wpctl set-default "$hw_id" 2>/dev/null || true
+            fi
+        fi
         if command -v pactl >/dev/null 2>&1; then
-            pactl set-default-sink alsa_output.pci-0000_00_1b.0.analog-stereo 2>/dev/null || true
-        elif command -v wpctl >/dev/null 2>&1; then
-            hw_id="$(wpctl status | awk '/Sinks:/,/Sources:/' | awk '/Built-in Audio Analog Stereo/ {gsub(/[^0-9]/,"",$1); if($1!="") {print $1; exit}}')"
-            [ -n "${hw_id:-}" ] && wpctl set-default "$hw_id" 2>/dev/null || true
+            pactl set-default-sink "$HW_SINK_NAME" 2>/dev/null || true
+            move_streams_to_sink "$HW_SINK_NAME"
         fi
     else
         local cfg="$PRESET_DIR/${target}.conf"
@@ -71,21 +158,36 @@ apply_mode() {
             exit 1
         fi
         ln -sf "$cfg" "$ACTIVE_LINK"
+        set_hw_sink_unity
         systemctl --user restart "$SERVICE_NAME"
-        # Wait briefly for PipeWire virtual sink registration, then select it via pactl or wpctl
-        sleep 0.35
+
+        # Fast-poll until PipeWire registers the NEW preset sink (typically 40-120 ms)
+        local sink_id=""
+        local i
+        for i in $(seq 1 20); do
+            if command -v wpctl >/dev/null 2>&1; then
+                sink_id="$(find_wpctl_sink_id "Dell 5323 MaxxAudio (${label})")"
+                [ -n "$sink_id" ] && break
+            elif command -v pactl >/dev/null 2>&1; then
+                if pactl list short sinks 2>/dev/null | grep -q "$VIRT_SINK_NAME"; then
+                    sink_id="pactl_ok"
+                    break
+                fi
+            fi
+            sleep 0.04
+        done
+
+        if command -v wpctl >/dev/null 2>&1 && [ -n "$sink_id" ] && [ "$sink_id" != "pactl_ok" ]; then
+            [ -n "$prev_vol" ] && wpctl set-volume "$sink_id" "$prev_vol" 2>/dev/null || true
+            wpctl set-default "$sink_id" 2>/dev/null || true
+        fi
         if command -v pactl >/dev/null 2>&1; then
-            pactl set-default-sink dell5323_maxxaudio_sink 2>/dev/null || true
-        elif command -v wpctl >/dev/null 2>&1; then
-            sink_id="$(wpctl status | awk '/Sinks:/,/Sources:/' | awk '/Dell 5323 MaxxAudio/ {gsub(/[^0-9]/,"",$1); if($1!="") {print $1; exit}}')"
-            [ -n "${sink_id:-}" ] && wpctl set-default "$sink_id" 2>/dev/null || true
+            pactl set-default-sink "$VIRT_SINK_NAME" 2>/dev/null || true
+            move_streams_to_sink "$VIRT_SINK_NAME"
         fi
     fi
 
-    local label
-    label="$(pretty_name "$target")"
     echo "Audio mode set to: $label ($target)"
-    notify_osd "$label"
 }
 
 cycle_mode() {
