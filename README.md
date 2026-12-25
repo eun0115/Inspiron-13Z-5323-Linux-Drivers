@@ -1,69 +1,83 @@
 # Dell Inspiron 13z 5323 – Linux Driver Reverse Engineering & Hardware Restoration
 
-Native Linux hardware restoration project for the **Dell Inspiron 13z 5323**, developed by reverse-engineering the original Windows drivers and hardware interfaces.
+Native Linux hardware restoration project for the **Dell Inspiron 13z 5323**, developed by reverse-engineering the original Windows drivers (`Apfiltr.sys`, `CSLFDx64.sys`, `5B_MA4.mps`, Dell QuickSet, and ACPI `DSDT`) and validating every subsystem on physical hardware under **Ubuntu 26.04.1 LTS (Kernel 7.0.0-56-generic)**.
 
-> [!IMPORTANT]
-> **Current Project Phase:** Phase 0 — Windows Hardware Reconnaissance & Driver Preservation.
-> Linux driver development will begin only after live Windows hardware dumps from the target Dell Inspiron 13z 5323 have been collected and analyzed.
+## Quick Install (All-in-One on `main`)
 
-## Target Hardware
+Everything is merged onto **`main`** — no branch switching needed!
 
-- **System:** Dell Inspiron 13z 5323 (exclusive hardware target)
-- **CPU:** Intel Core i3-3217U
-- **GPU:** Intel HD Graphics 4000
-- **RAM:** 16 GB
-- **BIOS:** Dell A18
-- **Touchpad:** Alps pointing device *(exact hardware ID and protocol pending Phase 0 verification)*
-- **Audio:** Cirrus Logic HD Audio + Waves MaxxAudio *(exact codec ID and pin/APO configuration pending Phase 0 verification)*
-- **Controls:** Three dedicated physical laptop buttons *(interfaces and event paths pending Phase 0 verification)*
-- **Networking:** 100 Mbps Ethernet, Intel Centrino Wireless-N 2230
+```bash
+git clone https://github.com/eun0115/Inspiron-13Z-5323-Linux-Drivers.git
+cd Inspiron-13Z-5323-Linux-Drivers
+sudo bash install-all.sh
+```
 
-## Development Environment Separation
+Or to update an existing checkout:
 
-- **Development Workstation:** ASUS TUF Gaming F15 FX506HC (coding, binary analysis, compilation, documentation)
-- **Validation Target:** Dell Inspiron 13z 5323 (Windows reconnaissance, Ubuntu testing, hardware validation)
+```bash
+cd ~/Inspiron-13Z-5323-Linux-Drivers
+git checkout main && git pull
+sudo bash install-all.sh
+```
 
-No ASUS FX506HC hardware identifiers, drivers, or behaviors are ever used as references for the Dell target.
+You can also install individual components anytime:
+
+```bash
+sudo bash install-all.sh --touchpad   # Project A: Alps Touchpad only
+sudo bash install-all.sh --audio      # Project B: CS4213 + MaxxAudio 4 DSP only
+sudo bash install-all.sh --buttons    # Project C: Three Dedicated Buttons only
+```
+
+Safe complete rollback:
+
+```bash
+sudo bash uninstall-all.sh
+```
+
+## Target Hardware (Confirmed via Windows & Linux Dumps)
+
+- **System:** Dell Inspiron 13z 5323 (`Dell Inc.` / `Inspiron 5323`, Baseboard `0J4MPR A00`, Subsystem `1028:055B`)
+- **CPU / GPU:** Intel Core i3-3217U / Intel HD Graphics 4000
+- **BIOS:** Dell A18 (`2013-09-25`)
+- **Touchpad:** Alps PS/2 GlidePoint (`ACPI\DLL055B`, `ALPS_PROTO_V5` Dolphin, `79×42 mm` active area)
+- **Audio:** Cirrus Logic **CS4213** (`VEN_1013&DEV_4213&SUBSYS_1028055B`) + Waves **MaxxAudio 4** (`5B_MA4.mps`)
+- **Dedicated Physical Buttons:**
+  1. **Button 1 (Settings/Gears):** `PNP0C32:00` (`Quickstart Button 1`) → Opens native GTK4/GTK3 Instant Launch mapper (`dell5323-button-config`)
+  2. **Button 2 (MaxxAudio):** Dell WMI `0x0000 / 0xe02a` → Live-cycles MaxxAudio 4 DSP modes (`dell5323-audio-mode cycle`) without stopping playback
+  3. **Button 3 (Instant Launch):** PS/2 `atkbd` scancode `0x60` (`KEY_PROG3` / `XF86Launch3`) → Toggles Microphone Mute by default (remappable via Button 1)
 
 ## Subprojects
 
-| Subproject | Directory | Goal | Status |
+| Subproject | Directory | Implementation | Status |
 | :--- | :--- | :--- | :--- |
-| Phase 0 Recon Toolkit | [`windows-tools/`](windows-tools/) | Read-only Windows hardware & driver collection toolkit | Ready for execution on Dell |
-| Project A: Alps Touchpad | [`alps-touchpad/`](alps-touchpad/) | Restore multi-touch, scrolling, gestures, palm rejection, and configuration | Pending Phase 0 dump |
-| Project B: Cirrus Logic + MaxxAudio | [`maxxaudio/`](maxxaudio/) | Restore codec integration, tuning profiles, and audio enhancements | Pending Phase 0 dump |
-| Project C: Dedicated Buttons | [`dedicated-buttons/`](dedicated-buttons/) | Restore all three dedicated physical laptop buttons | Pending Phase 0 dump |
+| Phase 0 Recon Toolkit | [`windows-tools/`](windows-tools/) | Read-only Windows hardware & driver collection toolkit | Complete |
+| Project A: Alps Touchpad | [`alps-touchpad/`](alps-touchpad/) | `libinput` quirks (`79x42`, `8:5` light pressure/tap, internal DWT) + GNOME defaults | Active Testing |
+| Project B: Cirrus Logic + MaxxAudio 4 | [`maxxaudio/`](maxxaudio/) | CS4213 HDA `InitVerbs` early-patch + persistent 11-node PipeWire `filter-chain` updated live via `pw-cli` | Active Testing |
+| Project C: Dedicated Buttons | [`dedicated-buttons/`](dedicated-buttons/) | Zero-DKMS Secure-Boot-safe `hwdb` + `uaccess` + userspace daemon + GTK4/3 remapper | Verified Working |
 
 ## Repository Layout
 
 ```text
 Inspiron-13Z-5323-Linux-Drivers/
+├── install-all.sh          # One-command unified installer (--all/--touchpad/--audio/--buttons)
+├── uninstall-all.sh        # One-command safe rollback
 ├── README.md
-├── HARDWARE.md
-├── REVERSE_ENGINEERING.md
-├── DEVELOPMENT.md
-├── TESTING.md
-├── LICENSE
+├── HARDWARE.md             # Confirmed hardware reference database
+├── REVERSE_ENGINEERING.md  # Windows driver binary & DSDT reverse-engineering notes
+├── DEVELOPMENT.md          # Engineering log & architecture decisions
+├── TESTING.md              # Ubuntu 26.04 live hardware validation log
 ├── windows-tools/          # Phase 0 Windows reconnaissance scripts
 ├── alps-touchpad/          # Project A: Alps touchpad Linux implementation
-├── maxxaudio/              # Project B: Cirrus Logic & MaxxAudio Linux implementation
+├── maxxaudio/              # Project B: Cirrus Logic & MaxxAudio 4 Linux implementation
 ├── dedicated-buttons/      # Project C: Three dedicated physical buttons
-├── diagnostics/            # Hardware dump summaries and SHA-256 inventories
-└── documentation/          # Deep-dive technical notes and protocol docs
+├── diagnostics/            # Unified Linux baseline probe & archived Dell baseline report
+└── documentation/          # Deep-dive technical notes
 ```
 
-## Documentation Index
+## Development Environment Separation
 
-- [`HARDWARE.md`](HARDWARE.md) — Target hardware reference database (populated from Phase 0 Windows dumps)
-- [`REVERSE_ENGINEERING.md`](REVERSE_ENGINEERING.md) — Original Windows driver inventory and reverse-engineering findings
-- [`DEVELOPMENT.md`](DEVELOPMENT.md) — Engineering log, architecture decisions, and build instructions
-- [`TESTING.md`](TESTING.md) — Ubuntu / Linux test matrix, procedures, and hardware validation results
-- [`windows-tools/README.md`](windows-tools/README.md) — Instructions for running Phase 0 collection on the Dell under Windows
-
-## Linux Compatibility Target
-
-- **Initial test distribution:** Ubuntu (installed only after Phase 0 preservation is complete)
-- **Design target:** Standard upstream Linux interfaces (kernel input/ALSA/ACPI/WMI, libinput, PipeWire/ALSA UCM, DKMS where needed) compatible across mainstream Linux distributions.
+- **Development Workstation:** ASUS TUF Gaming F15 FX506HC (coding, binary analysis, Git, documentation)
+- **Validation Target:** Dell Inspiron 13z 5323 (exclusive hardware target)
 
 ## License
 
