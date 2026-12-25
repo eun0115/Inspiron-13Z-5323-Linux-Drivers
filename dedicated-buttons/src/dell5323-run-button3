@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""
+dell5323-run-button3
+Executes the user-configured action for Dedicated Physical Button 3
+(Instant Launch) from ~/.config/dell5323-buttons.conf (or /etc/dell5323-buttons.conf).
+Bound to KEY_PROG3 / XF86Launch3 (from PS/2 atkbd scancode 0x60 via udev hwdb).
+"""
+
+import configparser
+import os
+import shutil
+import subprocess
+import sys
+
+USER_CONFIG_PATH = os.path.expanduser("~/.config/dell5323-buttons.conf")
+SYSTEM_CONFIG_PATH = "/etc/dell5323-buttons.conf"
+
+
+def notify(title: str, body: str, icon: str = "preferences-system") -> None:
+    if shutil.which("notify-send"):
+        subprocess.Popen(
+            [
+                "notify-send",
+                "-a", "Dell 5323 Buttons",
+                "-i", icon,
+                "-h", "string:x-canonical-private-synchronous:dell5323-buttons",
+                title,
+                body,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def toggle_mic_mute() -> None:
+    if shutil.which("wpctl"):
+        subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"], check=False)
+        res = subprocess.run(
+            ["wpctl", "get-volume", "@DEFAULT_AUDIO_SOURCE@"],
+            capture_output=True, text=True, check=False,
+        )
+        muted = "MUTED" in (res.stdout or "")
+        notify(
+            "Microphone",
+            "Muted" if muted else "Unmuted",
+            icon="microphone-sensitivity-muted" if muted else "microphone-sensitivity-high",
+        )
+        return
+    if shutil.which("pactl"):
+        subprocess.run(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"], check=False)
+        res = subprocess.run(
+            ["pactl", "get-source-mute", "@DEFAULT_SOURCE@"],
+            capture_output=True, text=True, check=False,
+        )
+        muted = "yes" in (res.stdout or "").lower()
+        notify(
+            "Microphone",
+            "Muted" if muted else "Unmuted",
+            icon="microphone-sensitivity-muted" if muted else "microphone-sensitivity-high",
+        )
+
+
+def toggle_speaker_mute() -> None:
+    if shutil.which("wpctl"):
+        subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], check=False)
+        res = subprocess.run(
+            ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
+            capture_output=True, text=True, check=False,
+        )
+        muted = "MUTED" in (res.stdout or "")
+        notify(
+            "Audio Output",
+            "Muted" if muted else "Unmuted",
+            icon="audio-volume-muted" if muted else "audio-volume-high",
+        )
+        return
+    if shutil.which("pactl"):
+        subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"], check=False)
+
+
+def main() -> int:
+    action = "toggle-mic-mute"
+    cfg = configparser.ConfigParser()
+    for path in (SYSTEM_CONFIG_PATH, USER_CONFIG_PATH):
+        if os.path.isfile(path):
+            cfg.read(path)
+            if "buttons" in cfg and "key_prog3" in cfg["buttons"]:
+                action = cfg["buttons"]["key_prog3"].strip()
+
+    if not action or action.lower() == "none":
+        return 0
+    if action == "toggle-mic-mute":
+        toggle_mic_mute()
+    elif action == "toggle-speaker-mute":
+        toggle_speaker_mute()
+    elif action == "cycle-maxxaudio":
+        cli = shutil.which("dell5323-audio-mode")
+        if cli:
+            subprocess.Popen([cli, "cycle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            notify("Dell MaxxAudio", "Install Project B (dell5323-audio-mode) first.")
+    elif action == "open-button3-config":
+        cli = shutil.which("dell5323-button-config")
+        if cli:
+            subprocess.Popen([cli], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif action == "open-settings":
+        for cmd in ("gnome-control-center", "systemsettings", "xfce4-settings-manager"):
+            if shutil.which(cmd):
+                subprocess.Popen([cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                break
+    else:
+        subprocess.Popen(action, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

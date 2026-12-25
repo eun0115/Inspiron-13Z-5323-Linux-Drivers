@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Safe installer for Dell Inspiron 13z 5323 Dedicated Physical Buttons (DKMS module + daemon)
+# Safe zero-DKMS installer for Dell Inspiron 13z 5323's Three Dedicated Physical Buttons
+# Verified on Ubuntu 26.04 LTS (Kernel 7.0.0-56-generic) — 100% Secure Boot compatible!
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJ_DIR="$(dirname "$SCRIPT_DIR")"
-PKG_NAME="dell5323-buttons"
-PKG_VER="0.1.0"
-DKMS_SRC="/usr/src/${PKG_NAME}-${PKG_VER}"
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "ERROR: Please run with sudo: sudo $0" >&2
@@ -21,53 +19,73 @@ if [[ "$PROD_NAME" != *"5323"* && "${FORCE_INSTALL:-0}" != "1" ]]; then
     exit 1
 fi
 
-if ! command -v dkms >/dev/null 2>&1; then
-    echo "ERROR: dkms is not installed. Install build prerequisites first:" >&2
-    echo "  sudo apt update && sudo apt install -y dkms build-essential linux-headers-\$(uname -r)" >&2
-    exit 1
-fi
+echo "=== 1. Installing udev hwdb keymap for Button 3 (atkbd 0x60 -> KEY_PROG3 / XF86Launch3) ==="
+install -D -m 0644 "$PROJ_DIR/configs/90-dell5323-buttons.hwdb" /etc/udev/hwdb.d/90-dell5323-buttons.hwdb
+systemd-hwdb update
 
-echo "=== 1. Installing experimental DKMS ACPI PNP0C32 driver (${PKG_NAME}/${PKG_VER}) ==="
-echo "Note: This standalone module does NOT modify Ubuntu's stock dell-wmi kernel driver."
-if dkms status "${PKG_NAME}/${PKG_VER}" 2>/dev/null | grep -q "${PKG_NAME}"; then
-    dkms remove "${PKG_NAME}/${PKG_VER}" --all || true
-fi
-rm -rf "$DKMS_SRC"
-mkdir -p "$DKMS_SRC"
-cp -f "$PROJ_DIR/src/dell5323_buttons.c" "$PROJ_DIR/src/Makefile" "$PROJ_DIR/src/dkms.conf" "$DKMS_SRC/"
-
-dkms add -m "$PKG_NAME" -v "$PKG_VER"
-dkms build -m "$PKG_NAME" -v "$PKG_VER"
-dkms install -m "$PKG_NAME" -v "$PKG_VER"
-
-echo "dell5323_buttons" > /etc/modules-load.d/dell5323-buttons.conf
-modprobe dell5323_buttons || echo "[WARN] modprobe returned non-zero; check dmesg | grep dell5323"
-
-echo "=== 2. Installing udev uaccess rule, config, daemon, and systemd user service ==="
+echo "=== 2. Installing scoped udev uaccess rule (Quickstart Button 1/2 + Dell WMI hotkeys) ==="
 install -D -m 0644 "$PROJ_DIR/configs/99-dell5323-buttons-input.rules" /etc/udev/rules.d/99-dell5323-buttons-input.rules
 udevadm control --reload-rules
 udevadm trigger --subsystem-match=input || true
 
+echo "=== 3. Installing config, Button 1 GUI, Button 3 runner, daemon, and systemd user unit ==="
 if [ ! -f /etc/dell5323-buttons.conf ]; then
     install -D -m 0644 "$PROJ_DIR/configs/dell5323-buttons.conf" /etc/dell5323-buttons.conf
 fi
 install -D -m 0755 "$PROJ_DIR/src/dell5323-buttons-daemon.py" /usr/local/bin/dell5323-buttons-daemon
 install -D -m 0755 "$PROJ_DIR/src/dell5323-button-config.py" /usr/local/bin/dell5323-button-config
+install -D -m 0755 "$PROJ_DIR/src/dell5323-run-button3" /usr/local/bin/dell5323-run-button3
 install -D -m 0644 "$PROJ_DIR/configs/dell5323-buttons.service" /etc/systemd/user/dell5323-buttons.service
 
+# Ensure desktop user can read kernel journal for Button 2 (0xe02a) without root
 if [ -n "${SUDO_USER:-}" ]; then
+    if getent group systemd-journal >/dev/null 2>&1; then
+        usermod -aG systemd-journal "$SUDO_USER" || true
+    fi
+
     USER_UID="$(id -u "$SUDO_USER")"
     if [ -S "/run/user/$USER_UID/bus" ]; then
+        echo "=== 4. Enabling systemd user daemon for $SUDO_USER ==="
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
             systemctl --user daemon-reload || true
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
             systemctl --user enable --now dell5323-buttons.service || true
+
+        # Bind Button 3 (XF86Launch3 / KEY_PROG3) cleanly in GNOME custom keybindings
+        if command -v gsettings >/dev/null 2>&1; then
+            echo "=== 5. Registering GNOME shortcut for Button 3 (XF86Launch3 -> dell5323-run-button3) ==="
+            sudo -u "$SUDO_USER" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" python3 - <<'PYEOF'
+import subprocess
+
+BASE = "org.gnome.settings-daemon.plugins.media-keys"
+SLOT = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/dell5323-button3/"
+SCHEMA = f"{BASE}.custom-keybinding:{SLOT}"
+
+cur = subprocess.check_output(["gsettings", "get", BASE, "custom-keybindings"], text=True).strip()
+if cur in ("@as []", "[]"):
+    slots = []
+else:
+    slots = [s.strip().strip("'\"") for s in cur.strip("[]").split(",") if s.strip()]
+
+if SLOT not in slots:
+    slots.append(SLOT)
+    val = "[" + ", ".join(f"'{s}'" for s in slots) + "]"
+    subprocess.run(["gsettings", "set", BASE, "custom-keybindings", val], check=False)
+
+subprocess.run(["gsettings", "set", SCHEMA, "name", "Dell 5323 Button 3 (Instant Launch)"], check=False)
+subprocess.run(["gsettings", "set", SCHEMA, "command", "/usr/local/bin/dell5323-run-button3"], check=False)
+subprocess.run(["gsettings", "set", SCHEMA, "binding", "Launch3"], check=False)
+print("[OK] GNOME shortcut registered: Launch3 -> /usr/local/bin/dell5323-run-button3")
+PYEOF
+        fi
     fi
 fi
 
 echo ""
-echo "Installation complete!"
-echo "  - Inspect kernel log : dmesg | grep -i dell5323"
-echo "  - Inspect daemon log : journalctl --user -u dell5323-buttons.service -f"
-echo "  - Customize actions  : ~/.config/dell5323-buttons.conf"
-echo "  - Full safe rollback : sudo bash $SCRIPT_DIR/uninstall.sh"
+echo "Installation complete (ZERO kernel modules modified — Secure Boot safe)!"
+echo "  - Log out and log back in once so systemd-journal group membership applies."
+echo "  - Button 1 (Settings)       : Opens Dell 5323 Instant Launch GUI (dell5323-button-config)"
+echo "  - Button 2 (MaxxAudio)      : Cycles MaxxAudio 4 PipeWire DSP mode (dell5323-audio-mode cycle)"
+echo "  - Button 3 (Instant Launch) : Toggles Mic Mute by default (remap anytime via Button 1)"
+echo "  - Check daemon logs         : journalctl --user -u dell5323-buttons.service -f"
+echo "  - Safe rollback             : sudo bash $SCRIPT_DIR/uninstall.sh"

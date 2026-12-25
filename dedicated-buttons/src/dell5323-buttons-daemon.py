@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """
 dell5323-buttons-daemon.py
-Lightweight userspace input event daemon for the Dell Inspiron 13z 5323's
-three dedicated physical buttons.
+Zero-DKMS, Secure-Boot-safe userspace button handler for the Dell Inspiron 13z 5323.
 
-Uses Python 3 standard library only (zero external packages required).
-Listens to:
-  - "Dell Inspiron 13z 5323 Dedicated Buttons" (dell5323_buttons.ko ACPI PNP0C32)
-  - "Dell WMI hotkeys" (upstream dell-wmi)
-
-Default actions match the user's original Windows configuration:
-  - Button 1 (Settings)       : Open Instant Launch Button 3 mapper GUI (dell5323-button-config)
-  - Button 2 (MaxxAudio)      : Cycle MaxxAudio 4 PipeWire DSP mode (dell5323-audio-mode cycle)
-  - Button 3 (Instant Launch) : Toggle Microphone Mute (wpctl / pactl + OSD), configurable via Button 1 GUI
+Hardware mapping verified from Ubuntu 26.04 (Kernel 7.0.0-56-generic) live probe:
+  - Button 1 (Settings / QuickSet mapper):
+      Upstream "Quickstart Button 1" (ACPI PNP0C32:00, KEY_UNKNOWN=240)
+      -> Opens dell5323-button-config (GTK3 GUI to remap Button 3)
+  - Button 2 (MaxxAudio icon):
+      Dell WMI event 0x0000 / 0xe02a (press) + 0xe02b (release)
+      -> Supports BOTH native KEY_PROG2 (when upstream dell-wmi patch is present)
+         AND Secure-Boot-safe journalctl -k watcher for 'code 0xe02a pressed'
+      -> Runs dell5323-audio-mode cycle
+  - Button 3 (Instant Launch / Mic Mute):
+      PS/2 atkbd scancode 0x60 mapped to KEY_PROG3 (XF86Launch3) via udev hwdb
+      -> Handled by desktop shortcut running dell5323-run-button3 (no root keyboard sniffer!)
 """
 
 import configparser
@@ -24,26 +26,20 @@ import signal
 import struct
 import subprocess
 import sys
+import threading
 import time
 
-# Linux struct input_event on 64-bit: timeval (ll), type (H), code (H), value (i)
 EVENT_FMT = "llHHi"
 EVENT_SIZE = struct.calcsize(EVENT_FMT)
 EV_KEY = 0x01
 
-# Linux input-event-codes.h constants
-KEY_NAMES = {
-    148: "KEY_PROG1",
-    149: "KEY_PROG2",
-    171: "KEY_CONFIG",
-    190: "KEY_F20",
-    202: "KEY_PROG3",
-    203: "KEY_PROG4",
-    248: "KEY_MICMUTE",
-}
+KEY_PROG1 = 148
+KEY_PROG2 = 149
+KEY_UNKNOWN = 240
 
-TARGET_DEVICE_SUBSTRINGS = (
-    "Dell Inspiron 13z 5323 Dedicated Buttons",
+TARGET_DEVICES = (
+    "Quickstart Button 1",
+    "Quickstart Button 2",
     "Dell WMI hotkeys",
 )
 
@@ -70,18 +66,12 @@ def notify(title: str, body: str, icon: str = "preferences-system") -> None:
             pass
 
 
-def action_open_settings() -> None:
-    for cmd in (
-        ["gnome-control-center"],
-        ["systemsettings"],
-        ["xfce4-settings-manager"],
-        ["cinnamon-settings"],
-        ["mate-control-center"],
-    ):
-        if shutil.which(cmd[0]):
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return
-    notify("Dell Settings Button", "No supported desktop Settings app found.")
+def action_open_button3_config() -> None:
+    cli = shutil.which("dell5323-button-config")
+    if cli:
+        subprocess.Popen([cli], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        notify("Dell Instant Launch", "dell5323-button-config not found.")
 
 
 def action_cycle_maxxaudio() -> None:
@@ -89,92 +79,21 @@ def action_cycle_maxxaudio() -> None:
     if cli:
         subprocess.Popen([cli, "cycle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
-        notify("Dell MaxxAudio Button", "dell5323-audio-mode not installed yet (see Project B).")
+        notify("Dell MaxxAudio Button", "Install Project B (dell5323-audio-mode) to switch audio modes.")
 
 
-def action_toggle_mic_mute() -> None:
-    if shutil.which("wpctl"):
-        subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"], check=False)
-        res = subprocess.run(
-            ["wpctl", "get-volume", "@DEFAULT_AUDIO_SOURCE@"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        muted = "MUTED" in (res.stdout or "")
-        notify(
-            "Microphone",
-            "Muted" if muted else "Unmuted",
-            icon="microphone-sensitivity-muted" if muted else "microphone-sensitivity-high",
-        )
-        return
-
-    if shutil.which("pactl"):
-        subprocess.run(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"], check=False)
-        res = subprocess.run(
-            ["pactl", "get-source-mute", "@DEFAULT_SOURCE@"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        muted = "yes" in (res.stdout or "").lower()
-        notify(
-            "Microphone",
-            "Muted" if muted else "Unmuted",
-            icon="microphone-sensitivity-muted" if muted else "microphone-sensitivity-high",
-        )
-        return
-
-    notify("Microphone Mute", "Neither wpctl nor pactl found.")
-
-
-def action_open_button3_config() -> None:
-    cli = shutil.which("dell5323-button-config")
+def action_run_button3() -> None:
+    cli = shutil.which("dell5323-run-button3")
     if cli:
         subprocess.Popen([cli], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    else:
-        action_open_settings()
-
-
-def action_toggle_speaker_mute() -> None:
-    if shutil.which("wpctl"):
-        subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], check=False)
-        res = subprocess.run(
-            ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        muted = "MUTED" in (res.stdout or "")
-        notify(
-            "Audio Output",
-            "Muted" if muted else "Unmuted",
-            icon="audio-volume-muted" if muted else "audio-volume-high",
-        )
-        return
-    if shutil.which("pactl"):
-        subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"], check=False)
-
-
-BUILTIN_ACTIONS = {
-    "open-button3-config": action_open_button3_config,
-    "open-settings": action_open_settings,
-    "cycle-maxxaudio": action_cycle_maxxaudio,
-    "toggle-mic-mute": action_toggle_mic_mute,
-    "toggle-speaker-mute": action_toggle_speaker_mute,
-}
 
 
 def load_config() -> dict:
-    # Default mapping (adjust in ~/.config/dell5323-buttons.conf after running probe-buttons.sh)
     mapping = {
         "KEY_PROG1": "open-button3-config",
         "KEY_PROG2": "cycle-maxxaudio",
         "KEY_PROG3": "toggle-mic-mute",
-        "KEY_PROG4": "toggle-mic-mute",
-        "KEY_CONFIG": "open-button3-config",
     }
-
     cfg = configparser.ConfigParser()
     for path in (SYSTEM_CONFIG_PATH, DEFAULT_CONFIG_PATH):
         if os.path.isfile(path):
@@ -183,6 +102,24 @@ def load_config() -> dict:
                 for k, v in cfg["buttons"].items():
                     mapping[k.upper()] = v.strip()
     return mapping
+
+
+def dispatch(action_spec: str) -> None:
+    if not action_spec or action_spec.lower() == "none":
+        return
+    if action_spec == "open-button3-config":
+        action_open_button3_config()
+    elif action_spec == "cycle-maxxaudio":
+        action_cycle_maxxaudio()
+    elif action_spec in ("toggle-mic-mute", "toggle-speaker-mute"):
+        action_run_button3()
+    elif action_spec == "open-settings":
+        for cmd in ("gnome-control-center", "systemsettings", "xfce4-settings-manager"):
+            if shutil.which(cmd):
+                subprocess.Popen([cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return
+    else:
+        subprocess.Popen(action_spec, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def discover_event_devices() -> dict:
@@ -196,47 +133,82 @@ def discover_event_devices() -> dict:
         except OSError:
             continue
 
-        if any(sub in dev_name for sub in TARGET_DEVICE_SUBSTRINGS):
+        if any(sub == dev_name for sub in TARGET_DEVICES):
             try:
                 fd = os.open(ev_path, os.O_RDONLY | os.O_NONBLOCK)
                 fds[fd] = (ev_path, dev_name)
                 print(f"[INFO] Listening on {ev_path}: {dev_name}", flush=True)
             except PermissionError:
-                print(f"[WARN] Permission denied opening {ev_path} ({dev_name}); check input group/udev rule.", file=sys.stderr, flush=True)
+                print(f"[WARN] Permission denied on {ev_path} ({dev_name}); check udev uaccess rule.", file=sys.stderr, flush=True)
             except OSError as exc:
                 print(f"[WARN] Could not open {ev_path}: {exc}", file=sys.stderr, flush=True)
     return fds
 
 
-def dispatch_action(action_spec: str) -> None:
-    if not action_spec or action_spec.lower() == "none":
+def start_wmi_kmsg_watcher(stop_event: threading.Event, debounce_lock: threading.Lock, last_trigger: dict) -> None:
+    """
+    Secure-Boot-safe watcher for Button 2 (MaxxAudio) on stock kernels where
+    dell_wmi logs 'Unknown key with type 0x0000 and code 0xe02a pressed'.
+    """
+    if not shutil.which("journalctl"):
+        print("[WARN] journalctl unavailable; Button 2 requires patched dell-wmi.", file=sys.stderr, flush=True)
         return
-    if action_spec in BUILTIN_ACTIONS:
-        BUILTIN_ACTIONS[action_spec]()
-    else:
-        # Custom user command (Dell Instant Launch replacement)
-        subprocess.Popen(action_spec, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    try:
+        proc = subprocess.Popen(
+            ["journalctl", "-k", "-n", "0", "-f", "-o", "cat"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+        )
+    except OSError as exc:
+        print(f"[WARN] Could not start journalctl watcher: {exc}", file=sys.stderr, flush=True)
+        return
+
+    print("[INFO] Watching kernel journal for Dell WMI Button 2 (0xe02a)...", flush=True)
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if stop_event.is_set():
+                break
+            if "dell_wmi" in line and "0xe02a" in line:
+                with debounce_lock:
+                    now = time.monotonic()
+                    if now - last_trigger.get("KEY_PROG2", 0.0) < 0.35:
+                        continue
+                    last_trigger["KEY_PROG2"] = now
+                mapping = load_config()
+                act = mapping.get("KEY_PROG2", "cycle-maxxaudio")
+                print(f"[EVENT] dell_wmi 0xe02a (Button 2 MaxxAudio) => {act}", flush=True)
+                dispatch(act)
+    finally:
+        proc.terminate()
 
 
 def main() -> int:
-    running = True
+    stop_event = threading.Event()
+    debounce_lock = threading.Lock()
+    last_trigger: dict = {}
 
     def _stop(_sig, _frame):
-        nonlocal running
-        running = False
+        stop_event.set()
 
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
 
-    mapping = load_config()
+    # Start Button 2 (0xe02a) kernel-journal fallback watcher thread
+    watcher = threading.Thread(
+        target=start_wmi_kmsg_watcher,
+        args=(stop_event, debounce_lock, last_trigger),
+        daemon=True,
+    )
+    watcher.start()
+
     fds = discover_event_devices()
-    if not fds:
-        print("[WARN] No target Dell button input devices found yet; retrying every 5s...", flush=True)
-
     last_scan = time.monotonic()
-    last_trigger = {}
 
-    while running:
+    while not stop_event.is_set():
         now = time.monotonic()
         if not fds and now - last_scan >= 5.0:
             fds = discover_event_devices()
@@ -259,7 +231,7 @@ def main() -> int:
                 data = os.read(fd, EVENT_SIZE * 16)
             except OSError:
                 ev_path, dev_name = fds.pop(fd, ("?", "?"))
-                print(f"[WARN] Lost device {ev_path} ({dev_name}); closing.", flush=True)
+                print(f"[WARN] Lost device {ev_path} ({dev_name})", flush=True)
                 try:
                     os.close(fd)
                 except OSError:
@@ -269,21 +241,32 @@ def main() -> int:
             if not data:
                 continue
 
+            ev_path, dev_name = fds[fd]
             for offset in range(0, len(data) - (len(data) % EVENT_SIZE), EVENT_SIZE):
                 _sec, _usec, ev_type, code, value = struct.unpack_from(EVENT_FMT, data, offset)
-                if ev_type == EV_KEY and value == 1:
-                    key_name = KEY_NAMES.get(code, f"KEY_{code}")
-                    # Debounce duplicate rapid reports (250 ms)
+                if ev_type != EV_KEY or value != 1:
+                    continue
+
+                logical_key = None
+                if dev_name == "Quickstart Button 1" and code in (KEY_UNKNOWN, KEY_PROG1):
+                    logical_key = "KEY_PROG1"
+                elif dev_name == "Dell WMI hotkeys" and code == KEY_PROG2:
+                    logical_key = "KEY_PROG2"
+
+                if not logical_key:
+                    continue
+
+                with debounce_lock:
                     t = time.monotonic()
-                    if t - last_trigger.get(key_name, 0.0) < 0.25:
+                    if t - last_trigger.get(logical_key, 0.0) < 0.35:
                         continue
-                    last_trigger[key_name] = t
-                    # Reload config dynamically so user edits apply immediately
-                    mapping = load_config()
-                    action = mapping.get(key_name)
-                    print(f"[EVENT] {fds[fd][1]} -> {key_name} (code={code}) => {action}", flush=True)
-                    if action:
-                        dispatch_action(action)
+                    last_trigger[logical_key] = t
+
+                mapping = load_config()
+                act = mapping.get(logical_key)
+                print(f"[EVENT] {dev_name} (code={code}) -> {logical_key} => {act}", flush=True)
+                if act:
+                    dispatch(act)
 
     for fd in list(fds.keys()):
         try:
