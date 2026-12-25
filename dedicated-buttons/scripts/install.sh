@@ -52,6 +52,7 @@ if [ ! -f /etc/dell5323-buttons.conf ]; then
     install -D -m 0644 "$PROJ_DIR/configs/dell5323-buttons.conf" /etc/dell5323-buttons.conf
 fi
 install -D -m 0755 "$PROJ_DIR/src/dell5323-buttons-daemon.py" /usr/local/bin/dell5323-buttons-daemon
+install -D -m 0755 "$PROJ_DIR/src/dell5323-button-config.py" /usr/local/bin/dell5323-button-config
 install -D -m 0644 "$PROJ_DIR/configs/dell5323-buttons.service" /etc/systemd/user/dell5323-buttons.service
 
 if [ -n "${SUDO_USER:-}" ]; then

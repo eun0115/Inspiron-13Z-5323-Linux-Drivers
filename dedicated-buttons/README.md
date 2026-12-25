@@ -7,10 +7,10 @@
    - `\_SB.PCI0.LPCB.MBT_` (`GHID = 0x02`, EC `_QAF`): fires `Notify(MBT_, 0x80)` + `Notify(AMW0, 0xD0)` with WMI event `(Type=0x0000, Code=0xE0F0, Sub=0x0002)`
 2. **Dell WMI Hotkeys (`\_SB.AMW0`, `PNP0C14`):**
    - Event GUID `{9DBB5994-A997-11DA-B012-B622A1EF5492}` (`Notify 0xD0`), handled by upstream `dell-wmi`.
-3. **Target Button Actions (Matching Original Windows Setup):**
-   - **Button 1 (Leftmost — Settings icon):** Opens Desktop Settings (`gnome-control-center` / desktop fallback)
+3. **Target Button Actions (Matching Original Windows QuickSet Behavior):**
+   - **Button 1 (Leftmost — Settings icon):** Opens native Linux **Instant Launch Settings GUI** (`dell5323-button-config`, GTK 3 with Zenity fallback) to remap Button 3 — matching Dell QuickSet `UserBtn.exe`
    - **Button 2 (Middle — MaxxAudio icon):** Cycles native MaxxAudio 4 PipeWire DSP presets (`dell5323-audio-mode cycle`) + OSD
-   - **Button 3 (Rightmost — Dell Instant Launch):** Toggles Microphone Mute (`wpctl` / `pactl`) + OSD (fully customizable in `~/.config/dell5323-buttons.conf`)
+   - **Button 3 (Rightmost — Dell Instant Launch):** Executes the action configured in Button 1's GUI (default: **Toggle Microphone Mute** via `wpctl`/`pactl` + OSD)
 
 ## Architecture & Safety
 

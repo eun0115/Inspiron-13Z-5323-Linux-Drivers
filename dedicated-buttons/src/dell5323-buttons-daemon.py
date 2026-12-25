@@ -10,9 +10,9 @@ Listens to:
   - "Dell WMI hotkeys" (upstream dell-wmi)
 
 Default actions match the user's original Windows configuration:
-  - Settings button     : Open Desktop Settings (gnome-control-center / fallback)
-  - MaxxAudio button    : Cycle MaxxAudio 4 PipeWire DSP mode (dell5323-audio-mode cycle)
-  - Instant Launch btn  : Toggle Microphone Mute (wpctl / pactl + OSD), user-configurable
+  - Button 1 (Settings)       : Open Instant Launch Button 3 mapper GUI (dell5323-button-config)
+  - Button 2 (MaxxAudio)      : Cycle MaxxAudio 4 PipeWire DSP mode (dell5323-audio-mode cycle)
+  - Button 3 (Instant Launch) : Toggle Microphone Mute (wpctl / pactl + OSD), configurable via Button 1 GUI
 """
 
 import configparser
@@ -128,21 +128,51 @@ def action_toggle_mic_mute() -> None:
     notify("Microphone Mute", "Neither wpctl nor pactl found.")
 
 
+def action_open_button3_config() -> None:
+    cli = shutil.which("dell5323-button-config")
+    if cli:
+        subprocess.Popen([cli], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        action_open_settings()
+
+
+def action_toggle_speaker_mute() -> None:
+    if shutil.which("wpctl"):
+        subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], check=False)
+        res = subprocess.run(
+            ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        muted = "MUTED" in (res.stdout or "")
+        notify(
+            "Audio Output",
+            "Muted" if muted else "Unmuted",
+            icon="audio-volume-muted" if muted else "audio-volume-high",
+        )
+        return
+    if shutil.which("pactl"):
+        subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"], check=False)
+
+
 BUILTIN_ACTIONS = {
+    "open-button3-config": action_open_button3_config,
     "open-settings": action_open_settings,
     "cycle-maxxaudio": action_cycle_maxxaudio,
     "toggle-mic-mute": action_toggle_mic_mute,
+    "toggle-speaker-mute": action_toggle_speaker_mute,
 }
 
 
 def load_config() -> dict:
     # Default mapping (adjust in ~/.config/dell5323-buttons.conf after running probe-buttons.sh)
     mapping = {
-        "KEY_PROG1": "open-settings",
+        "KEY_PROG1": "open-button3-config",
         "KEY_PROG2": "cycle-maxxaudio",
         "KEY_PROG3": "toggle-mic-mute",
         "KEY_PROG4": "toggle-mic-mute",
-        "KEY_CONFIG": "open-settings",
+        "KEY_CONFIG": "open-button3-config",
     }
 
     cfg = configparser.ConfigParser()

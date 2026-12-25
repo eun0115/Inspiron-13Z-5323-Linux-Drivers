@@ -28,6 +28,7 @@ rm -f /etc/modules-load.d/dell5323-buttons.conf
 rm -f /etc/udev/rules.d/99-dell5323-buttons-input.rules
 rm -f /etc/systemd/user/dell5323-buttons.service
 rm -f /usr/local/bin/dell5323-buttons-daemon
+rm -f /usr/local/bin/dell5323-button-config
 rm -f /etc/dell5323-buttons.conf
 
 udevadm control --reload-rules 2>/dev/null || true
