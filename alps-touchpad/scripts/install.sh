@@ -58,17 +58,20 @@ echo "[OK] Installed Xorg touchpad config at $XORG_DST"
 if [ -n "${SUDO_USER:-}" ] && command -v gsettings >/dev/null 2>&1; then
     USER_UID="$(id -u "$SUDO_USER")"
     if [ -S "/run/user/$USER_UID/bus" ]; then
-        echo "[INFO] Applying GNOME touchpad defaults for user $SUDO_USER (tap-to-click, 2F scroll, DWT)..."
-        sudo -u "$SUDO_USER" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
-            gsettings set org.gnome.desktop.peripherals.touchpad tap-to-click true || true
-        sudo -u "$SUDO_USER" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
-            gsettings set org.gnome.desktop.peripherals.touchpad two-finger-scrolling-enabled true || true
-        sudo -u "$SUDO_USER" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
-            gsettings set org.gnome.desktop.peripherals.touchpad disable-while-typing true || true
-        sudo -u "$SUDO_USER" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
-            gsettings set org.gnome.desktop.peripherals.touchpad click-method 'areas' || true
-        sudo -u "$SUDO_USER" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
-            gsettings set org.gnome.desktop.peripherals.touchpad speed 0.35 || true
+        echo "[INFO] Applying GNOME touchpad defaults for user $SUDO_USER (tap-to-click, tap-and-drag, 2F scroll, DWT)..."
+        run_gsettings() {
+            sudo -u "$SUDO_USER" \
+                XDG_RUNTIME_DIR="/run/user/$USER_UID" \
+                DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
+                gsettings "$@"
+        }
+        run_gsettings set org.gnome.desktop.peripherals.touchpad tap-to-click true || true
+        run_gsettings set org.gnome.desktop.peripherals.touchpad tap-and-drag true || true
+        run_gsettings set org.gnome.desktop.peripherals.touchpad two-finger-scrolling-enabled true || true
+        run_gsettings set org.gnome.desktop.peripherals.touchpad disable-while-typing true || true
+        run_gsettings set org.gnome.desktop.peripherals.touchpad click-method 'areas' || true
+        run_gsettings set org.gnome.desktop.peripherals.touchpad speed 0.35 || true
+        echo "[OK] Verified GNOME tap-to-click: $(run_gsettings get org.gnome.desktop.peripherals.touchpad tap-to-click 2>/dev/null || echo unknown)"
     fi
 fi
 

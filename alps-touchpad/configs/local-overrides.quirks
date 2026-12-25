@@ -13,8 +13,8 @@ MatchBus=ps2
 MatchUdevType=touchpad
 MatchDMIModalias=dmi:*svnDell*Inc.*:pnInspiron*5323*
 AttrSizeHint=79x42
-# Light ALPS V5 (Dolphin) touch activation so gliding needs zero hard pressing
-AttrPressureRange=10:8
+# Light ALPS V5 (Dolphin) touch & tap activation so gliding and quick taps need zero hard pressing
+AttrPressureRange=8:5
 # High palm threshold so firm finger glides are never falsely frozen
 AttrPalmPressureThreshold=120
 
