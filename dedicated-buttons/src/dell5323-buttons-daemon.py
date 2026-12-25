@@ -47,6 +47,30 @@ DEFAULT_CONFIG_PATH = os.path.expanduser("~/.config/dell5323-buttons.conf")
 SYSTEM_CONFIG_PATH = "/etc/dell5323-buttons.conf"
 
 
+def desktop_env() -> dict:
+    """Ensure GUI apps & notifications inherit active Wayland/X11/D-Bus vars."""
+    env = os.environ.copy()
+    needed = ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "XDG_CURRENT_DESKTOP")
+    if all(env.get(k) for k in ("WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS")):
+        return env
+    if shutil.which("systemctl"):
+        try:
+            out = subprocess.check_output(
+                ["systemctl", "--user", "show-environment"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=1.0,
+            )
+            for line in out.splitlines():
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    if k in needed and v and not env.get(k):
+                        env[k] = v
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return env
+
+
 def notify(title: str, body: str, icon: str = "preferences-system") -> None:
     if shutil.which("notify-send"):
         try:
@@ -55,10 +79,13 @@ def notify(title: str, body: str, icon: str = "preferences-system") -> None:
                     "notify-send",
                     "-a", "Dell 5323 Buttons",
                     "-i", icon,
+                    "-t", "900",
+                    "-h", "boolean:transient:true",
                     "-h", "string:x-canonical-private-synchronous:dell5323-buttons",
                     title,
                     body,
                 ],
+                env=desktop_env(),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
@@ -69,7 +96,7 @@ def notify(title: str, body: str, icon: str = "preferences-system") -> None:
 def action_open_button3_config() -> None:
     cli = shutil.which("dell5323-button-config")
     if cli:
-        subprocess.Popen([cli], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([cli], env=desktop_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         notify("Dell Instant Launch", "dell5323-button-config not found.")
 
@@ -77,7 +104,7 @@ def action_open_button3_config() -> None:
 def action_cycle_maxxaudio() -> None:
     cli = shutil.which("dell5323-audio-mode")
     if cli:
-        subprocess.Popen([cli, "cycle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([cli, "cycle"], env=desktop_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         notify("Dell MaxxAudio Button", "Install Project B (dell5323-audio-mode) to switch audio modes.")
 
@@ -85,7 +112,7 @@ def action_cycle_maxxaudio() -> None:
 def action_run_button3() -> None:
     cli = shutil.which("dell5323-run-button3")
     if cli:
-        subprocess.Popen([cli], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([cli], env=desktop_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def load_config() -> dict:
@@ -175,7 +202,7 @@ def start_wmi_kmsg_watcher(stop_event: threading.Event, debounce_lock: threading
             if "dell_wmi" in line and "0xe02a" in line:
                 with debounce_lock:
                     now = time.monotonic()
-                    if now - last_trigger.get("KEY_PROG2", 0.0) < 0.35:
+                    if now - last_trigger.get("KEY_PROG2", 0.0) < 0.18:
                         continue
                     last_trigger["KEY_PROG2"] = now
                 mapping = load_config()
@@ -258,7 +285,7 @@ def main() -> int:
 
                 with debounce_lock:
                     t = time.monotonic()
-                    if t - last_trigger.get(logical_key, 0.0) < 0.35:
+                    if t - last_trigger.get(logical_key, 0.0) < 0.18:
                         continue
                     last_trigger[logical_key] = t
 

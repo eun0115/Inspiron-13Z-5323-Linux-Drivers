@@ -47,9 +47,14 @@ if [ -n "${SUDO_USER:-}" ]; then
     if [ -S "/run/user/$USER_UID/bus" ]; then
         echo "=== 4. Enabling systemd user daemon for $SUDO_USER ==="
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
             systemctl --user daemon-reload || true
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
-            systemctl --user enable --now dell5323-buttons.service || true
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
+            systemctl --user enable dell5323-buttons.service || true
+        sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
+            systemctl --user restart dell5323-buttons.service || true
 
         # Bind Button 3 (XF86Launch3 / KEY_PROG3) cleanly in GNOME custom keybindings
         if command -v gsettings >/dev/null 2>&1; then

@@ -63,17 +63,119 @@ def save_button3_action(action: str) -> None:
 
 def notify_saved(action: str) -> None:
     if shutil.which("notify-send"):
-        subprocess.Popen(
-            [
-                "notify-send",
-                "-a", "Dell Instant Launch",
-                "-i", "preferences-system",
-                "Button 3 Updated",
-                f"Instant Launch button mapped to: {action}",
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+        try:
+            subprocess.run(
+                [
+                    "notify-send",
+                    "-a", "Dell Instant Launch",
+                    "-i", "preferences-system",
+                    "-t", "900",
+                    "-h", "boolean:transient:true",
+                    "-h", "string:x-canonical-private-synchronous:dell5323-button3",
+                    "Button 3 Updated",
+                    f"Instant Launch button mapped to: {action}",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=1.5,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def run_gtk4_ui(current_action: str) -> int:
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gtk
+
+    app = Gtk.Application(application_id="org.dell5323.InstantLaunchConfig")
+
+    def on_activate(application):
+        win = Gtk.ApplicationWindow(
+            application=application,
+            title="Dell Inspiron 13z 5323 — Instant Launch Settings",
         )
+        win.set_default_size(460, 240)
+
+        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        vbox.set_margin_top(16)
+        vbox.set_margin_bottom(16)
+        vbox.set_margin_start(16)
+        vbox.set_margin_end(16)
+        win.set_child(vbox)
+
+        header = Gtk.Label()
+        header.set_markup(
+            "<b>Configure Dedicated Button 3 (Instant Launch)</b>\n"
+            "<small>Choose a built-in action or enter a custom Linux command below.</small>"
+        )
+        header.set_xalign(0.0)
+        vbox.append(header)
+
+        preset_values = [p[0] for p in PRESETS]
+        labels = [p[1] for p in PRESETS] + ["Custom Command..."]
+        dropdown = Gtk.DropDown.new_from_strings(labels)
+
+        custom_entry = Gtk.Entry()
+        custom_entry.set_placeholder_text("e.g. firefox, gnome-terminal, /path/to/script.sh")
+
+        if current_action in preset_values:
+            dropdown.set_selected(preset_values.index(current_action))
+            custom_entry.set_text("")
+            custom_entry.set_sensitive(False)
+        else:
+            dropdown.set_selected(len(PRESETS))
+            custom_entry.set_text(current_action)
+            custom_entry.set_sensitive(True)
+
+        def on_selected_changed(dd, _pspec):
+            is_custom = dd.get_selected() == len(PRESETS)
+            custom_entry.set_sensitive(is_custom)
+            if is_custom:
+                custom_entry.grab_focus()
+
+        dropdown.connect("notify::selected", on_selected_changed)
+        vbox.append(dropdown)
+
+        custom_label = Gtk.Label(label="Custom command:")
+        custom_label.set_xalign(0.0)
+        vbox.append(custom_label)
+        vbox.append(custom_entry)
+
+        status_label = Gtk.Label()
+        status_label.set_markup(f"<small>Config file: {USER_CONFIG_PATH}</small>")
+        status_label.set_xalign(0.0)
+        vbox.append(status_label)
+
+        btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        btn_box.set_halign(Gtk.Align.END)
+        vbox.append(btn_box)
+
+        cancel_btn = Gtk.Button(label="Cancel")
+        cancel_btn.connect("clicked", lambda _b: win.close())
+        btn_box.append(cancel_btn)
+
+        save_btn = Gtk.Button(label="Save")
+        save_btn.add_css_class("suggested-action")
+
+        def on_save(_b):
+            idx = dropdown.get_selected()
+            if idx == len(PRESETS):
+                chosen = custom_entry.get_text().strip() or "none"
+            else:
+                chosen = PRESETS[idx][0]
+            save_button3_action(chosen)
+            notify_saved(chosen)
+            win.close()
+
+        save_btn.connect("clicked", on_save)
+        btn_box.append(save_btn)
+        win.present()
+
+    app.connect("activate", on_activate)
+    return app.run([])
 
 
 def run_gtk_ui(current_action: str) -> int:
@@ -212,14 +314,17 @@ def main() -> int:
     cfg = read_config()
     current = cfg["buttons"].get("KEY_PROG3", "toggle-mic-mute")
 
-    try:
-        return run_gtk_ui(current)
-    except Exception:
-        if shutil.which("zenity"):
-            return run_zenity_ui(current)
-        print(f"Current Button 3 action: {current}")
-        print(f"Edit {USER_CONFIG_PATH} to change KEY_PROG3.")
-        return 1
+    for ui_fn in (run_gtk4_ui, run_gtk_ui):
+        try:
+            return ui_fn(current)
+        except Exception:
+            continue
+
+    if shutil.which("zenity"):
+        return run_zenity_ui(current)
+    print(f"Current Button 3 action: {current}")
+    print(f"Edit {USER_CONFIG_PATH} to change KEY_PROG3.")
+    return 1
 
 
 if __name__ == "__main__":
