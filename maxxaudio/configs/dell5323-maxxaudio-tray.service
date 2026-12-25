@@ -1,0 +1,13 @@
+[Unit]
+Description=Dell Inspiron 13z 5323 MaxxAudio 4 Top-Bar Icon Indicator
+After=graphical-session.target dell5323-maxxaudio.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/dell5323-maxxaudio-tray
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

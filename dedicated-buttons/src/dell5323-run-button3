@@ -7,6 +7,7 @@ USER_CONFIG_PATH="${XDG_CONFIG_HOME:-$HOME/.config}/dell5323-buttons.conf"
 SYSTEM_CONFIG_PATH="/etc/dell5323-buttons.conf"
 LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/dell5323-button3.lock"
 STAMP_FILE="${XDG_RUNTIME_DIR:-/tmp}/dell5323-button3.stamp"
+NID_FILE="${XDG_RUNTIME_DIR:-/tmp}/dell5323-button3.nid"
 
 # Defensive non-blocking lock + 200 ms cooldown so a stuck/repeating key can NEVER fork-bomb
 exec 8>"$LOCK_FILE"
@@ -22,25 +23,46 @@ if [ "$now_ms" != "0" ] && [ -r "$STAMP_FILE" ]; then
 fi
 [ "$now_ms" != "0" ] && printf '%s\n' "$now_ms" > "$STAMP_FILE"
 
+# Ultra-snappy 650 ms notification: replaces previous popup in-place (-r) and
+# explicitly calls org.freedesktop.Notifications.CloseNotification after 650 ms
+# because GNOME Shell ignores notify-send -t timeouts (defaulting to ~4 seconds).
 notify_sync() {
     local title="$1" body="$2" icon="${3:-preferences-system}"
+    local prev_id="" nid=""
+    [ -r "$NID_FILE" ] && read -r prev_id < "$NID_FILE" || true
+
     if command -v notify-send >/dev/null 2>&1; then
-        if timeout 1 notify-send -a "Dell 5323 Buttons" -i "$icon" \
-            -t 900 \
-            -h boolean:transient:true \
-            -h string:x-canonical-private-synchronous:dell5323-button3 \
-            "$title" "$body" >/dev/null 2>&1; then
-            return 0
-        fi
-    fi
-    if command -v gdbus >/dev/null 2>&1; then
-        timeout 1 gdbus call --session \
+        local replace_args=()
+        [[ "$prev_id" =~ ^[0-9]+$ ]] && replace_args=(-r "$prev_id")
+        nid="$(timeout 1 notify-send -p "${replace_args[@]}" \
+            -a "Dell 5323 Buttons" -i "$icon" \
+            -t 650 -h boolean:transient:true \
+            "$title" "$body" 2>/dev/null || true)"
+    elif command -v gdbus >/dev/null 2>&1; then
+        local rep="${prev_id:-0}"
+        [[ "$rep" =~ ^[0-9]+$ ]] || rep="0"
+        nid="$(timeout 1 gdbus call --session \
             --dest org.freedesktop.Notifications \
             --object-path /org/freedesktop/Notifications \
             --method org.freedesktop.Notifications.Notify \
-            "Dell 5323 Buttons" 0 "$icon" "$title" "$body" \
-            "[]" "{'transient': <true>, 'x-canonical-private-synchronous': <'dell5323-button3'>}" \
-            900 >/dev/null 2>&1 || true
+            "Dell 5323 Buttons" "$rep" "$icon" "$title" "$body" \
+            "[]" "{'transient': <true>}" \
+            650 2>/dev/null | grep -oE '[0-9]+' | head -n 1 || true)"
+    fi
+
+    if [[ "$nid" =~ ^[0-9]+$ ]]; then
+        printf '%s\n' "$nid" > "$NID_FILE"
+        (
+            sleep 0.65
+            cur_id=""
+            [ -r "$NID_FILE" ] && read -r cur_id < "$NID_FILE" || true
+            if [ "$cur_id" = "$nid" ] && command -v gdbus >/dev/null 2>&1; then
+                timeout 1 gdbus call --session \
+                    --dest org.freedesktop.Notifications \
+                    --object-path /org/freedesktop/Notifications \
+                    --method org.freedesktop.Notifications.CloseNotification "$nid" >/dev/null 2>&1 || true
+            fi
+        ) </dev/null >/dev/null 2>&1 8>&- &
     fi
 }
 

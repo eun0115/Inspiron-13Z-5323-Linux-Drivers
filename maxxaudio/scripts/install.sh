@@ -9,13 +9,17 @@ FW_SRC="$PROJ_DIR/configs/dell-5323-cs4213.fw"
 MODPROBE_SRC="$PROJ_DIR/configs/dell-5323-cs4213.conf"
 PW_SRC_DIR="$PROJ_DIR/configs/pipewire"
 SVC_SRC="$PROJ_DIR/configs/dell5323-maxxaudio.service"
+TRAY_SVC_SRC="$PROJ_DIR/configs/dell5323-maxxaudio-tray.service"
 BIN_SRC="$PROJ_DIR/src/dell5323-audio-mode"
+TRAY_BIN_SRC="$PROJ_DIR/src/dell5323-maxxaudio-tray.py"
 
 FW_DST="/lib/firmware/dell-5323-cs4213.fw"
 MODPROBE_DST="/etc/modprobe.d/dell-5323-cs4213.conf"
 PRESET_DST="/usr/share/dell5323-maxxaudio/pipewire"
 SVC_DST="/etc/systemd/user/dell5323-maxxaudio.service"
+TRAY_SVC_DST="/etc/systemd/user/dell5323-maxxaudio-tray.service"
 BIN_DST="/usr/local/bin/dell5323-audio-mode"
+TRAY_BIN_DST="/usr/local/bin/dell5323-maxxaudio-tray"
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "ERROR: Please run with sudo: sudo $0" >&2
@@ -36,15 +40,18 @@ install -D -m 0644 "$MODPROBE_SRC" "$MODPROBE_DST"
 echo "[OK] Installed CS4213 HDA early-patch firmware -> $FW_DST"
 echo "[OK] Installed modprobe config -> $MODPROBE_DST"
 
-# 2. Install PipeWire filter-chain presets + systemd user unit + CLI switcher
+# 2. Install PipeWire filter-chain presets + systemd user units + CLI + top-bar tray icon
 mkdir -p "$PRESET_DST"
 install -m 0644 "$PW_SRC_DIR"/*.conf "$PRESET_DST/"
 install -D -m 0644 "$SVC_SRC" "$SVC_DST"
+install -D -m 0644 "$TRAY_SVC_SRC" "$TRAY_SVC_DST"
 install -D -m 0755 "$BIN_SRC" "$BIN_DST"
+install -D -m 0755 "$TRAY_BIN_SRC" "$TRAY_BIN_DST"
 echo "[OK] Installed PipeWire MaxxAudio 4 presets -> $PRESET_DST"
 echo "[OK] Installed mode switcher CLI -> $BIN_DST"
+echo "[OK] Installed top-bar icon indicator -> $TRAY_BIN_DST"
 
-# 3. Enable & restart persistent MaxxAudio filter-chain for invoking desktop user
+# 3. Enable & restart persistent MaxxAudio filter-chain + top-bar icon for invoking desktop user
 if [ -n "${SUDO_USER:-}" ]; then
     USER_UID="$(id -u "$SUDO_USER")"
     if [ -S "/run/user/$USER_UID/bus" ]; then
@@ -53,10 +60,10 @@ if [ -n "${SUDO_USER:-}" ]; then
             systemctl --user daemon-reload || true
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
-            systemctl --user enable dell5323-maxxaudio.service || true
+            systemctl --user enable dell5323-maxxaudio.service dell5323-maxxaudio-tray.service || true
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
-            systemctl --user restart dell5323-maxxaudio.service || true
+            systemctl --user restart dell5323-maxxaudio.service dell5323-maxxaudio-tray.service || true
         sudo -u "$SUDO_USER" XDG_RUNTIME_DIR="/run/user/$USER_UID" \
             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
             "$BIN_DST" set maxxsense || true

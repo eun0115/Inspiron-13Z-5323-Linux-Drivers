@@ -12,6 +12,9 @@ RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
 STATE_FILE="$USER_DIR/current_mode"
 LOCK_FILE="$RUNTIME_DIR/dell5323-maxxaudio.lock"
 CACHE_FILE="$RUNTIME_DIR/dell5323-maxxaudio.ctrl_id"
+TRAY_PID_FILE="$RUNTIME_DIR/dell5323-maxxaudio-tray.pid"
+TRAY_READY_FILE="$RUNTIME_DIR/dell5323-maxxaudio-tray.ready"
+NID_FILE="$RUNTIME_DIR/dell5323-audio-mode.nid"
 SERVICE_NAME="dell5323-maxxaudio.service"
 HW_SINK_NAME="alsa_output.pci-0000_00_1b.0.analog-stereo"
 VIRT_SINK_NAME="dell5323_maxxaudio_sink"
@@ -57,22 +60,43 @@ preset_payload() {
     esac
 }
 
-notify_osd_async() {
+# Update top-bar icon instantaneously (<2 ms); only fall back to a 650 ms
+# auto-closing notification if the top-bar tray icon is not active.
+update_indicator_or_osd() {
     local label="$1"
+    if [ -r "$TRAY_READY_FILE" ] && [ -r "$TRAY_PID_FILE" ]; then
+        local tpid=""
+        read -r tpid < "$TRAY_PID_FILE" || true
+        if [[ "$tpid" =~ ^[0-9]+$ ]] && kill -USR1 "$tpid" 2>/dev/null; then
+            return 0
+        fi
+    fi
+
+    # Fallback: ultra-short 650 ms notification (explicitly closed via CloseNotification
+    # because GNOME Shell ignores notify-send -t timeouts).
     if command -v notify-send >/dev/null 2>&1; then
-        notify-send -a "Dell MaxxAudio" -i audio-speakers \
-            -t 800 \
-            -h boolean:transient:true \
-            -h string:x-canonical-private-synchronous:dell5323-audio-mode \
-            "MaxxAudio Mode" "$label" </dev/null >/dev/null 2>&1 9>&- &
-    elif command -v gdbus >/dev/null 2>&1; then
-        gdbus call --session \
-            --dest org.freedesktop.Notifications \
-            --object-path /org/freedesktop/Notifications \
-            --method org.freedesktop.Notifications.Notify \
-            "Dell MaxxAudio" 0 "audio-speakers" "MaxxAudio Mode" "$label" \
-            "[]" "{'transient': <true>, 'x-canonical-private-synchronous': <'dell5323-audio-mode'>}" \
-            800 </dev/null >/dev/null 2>&1 9>&- &
+        local prev_id="" nid=""
+        [ -r "$NID_FILE" ] && read -r prev_id < "$NID_FILE" || true
+        local replace_args=()
+        [[ "$prev_id" =~ ^[0-9]+$ ]] && replace_args=(-r "$prev_id")
+        nid="$(timeout 1 notify-send -p "${replace_args[@]}" \
+            -a "Dell MaxxAudio" -i audio-speakers \
+            -t 650 -h boolean:transient:true \
+            "MaxxAudio Mode" "$label" 2>/dev/null || true)"
+        if [[ "$nid" =~ ^[0-9]+$ ]]; then
+            printf '%s\n' "$nid" > "$NID_FILE"
+            (
+                sleep 0.65
+                cur_id=""
+                [ -r "$NID_FILE" ] && read -r cur_id < "$NID_FILE" || true
+                if [ "$cur_id" = "$nid" ] && command -v gdbus >/dev/null 2>&1; then
+                    timeout 1 gdbus call --session \
+                        --dest org.freedesktop.Notifications \
+                        --object-path /org/freedesktop/Notifications \
+                        --method org.freedesktop.Notifications.CloseNotification "$nid" >/dev/null 2>&1 || true
+                fi
+            ) </dev/null >/dev/null 2>&1 9>&- &
+        fi
     fi
 }
 
@@ -223,7 +247,7 @@ apply_mode() {
 
     local label
     label="$(pretty_name "$target")"
-    [ "$quiet" -eq 0 ] && notify_osd_async "$label"
+    [ "$quiet" -eq 0 ] && update_indicator_or_osd "$label"
 
     if [ "$ok" -ne 1 ]; then
         echo "WARNING: Could not live-update PipeWire node for '$target'. Check: systemctl --user status $SERVICE_NAME" >&2
