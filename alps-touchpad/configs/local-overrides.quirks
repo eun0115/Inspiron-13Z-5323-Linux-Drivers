@@ -13,9 +13,10 @@ MatchBus=ps2
 MatchUdevType=touchpad
 MatchDMIModalias=dmi:*svnDell*Inc.*:pnInspiron*5323*
 AttrSizeHint=79x42
-AttrPressureRange=25:15
-AttrPalmPressureThreshold=100
-AttrThumbPressureThreshold=85
+# Light ALPS V5 (Dolphin) touch activation so gliding needs zero hard pressing
+AttrPressureRange=10:8
+# High palm threshold so firm finger glides are never falsely frozen
+AttrPalmPressureThreshold=120
 
 [Dell Inspiron 13z 5323 Internal PS/2 Keyboard]
 MatchName=AT Translated Set 2 keyboard

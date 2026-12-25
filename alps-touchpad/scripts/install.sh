@@ -67,6 +67,8 @@ if [ -n "${SUDO_USER:-}" ] && command -v gsettings >/dev/null 2>&1; then
             gsettings set org.gnome.desktop.peripherals.touchpad disable-while-typing true || true
         sudo -u "$SUDO_USER" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
             gsettings set org.gnome.desktop.peripherals.touchpad click-method 'areas' || true
+        sudo -u "$SUDO_USER" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_UID/bus" \
+            gsettings set org.gnome.desktop.peripherals.touchpad speed 0.35 || true
     fi
 fi
 
