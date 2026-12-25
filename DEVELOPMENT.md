@@ -23,8 +23,7 @@
 - [x] **Project B — Cirrus Logic CS4213 + MaxxAudio 4 (`maxxaudio/`):**
   - ALSA `snd-hda-intel` early-patch firmware (`dell-5323-cs4213.fw`) applying exact Windows `CSLFDx64.sys` `InitVerbs` (`NID 0x01` & `NID 0x09`)
   - Persistent 11-node PipeWire `filter-chain` (`dell5323-maxxaudio.conf`, `node.latency=1024/48000`) with exact decoded `5B_MA4.mps` speaker presets (`MaxxSense`, `Music`, `Movies`, `Voice`, `Gaming`, `Off`) + flat makeup gain (`+4.5 dB`, `+5.5 dB` Voice) and unity CS4213 hardware sink routing
-  - Ultra-low-latency (~5 ms) bash hot-path live switcher (`dell5323-audio-mode`) using cached PipeWire node ID + `pw-cli set-param` (zero playback interruption)
-  - Native Ubuntu top-bar `StatusNotifierItem` icon (`dell5323-maxxaudio-tray`, pure `Gio.DBus`, `<2 ms` `SIGUSR1` updates, clickable)
+  - Ultra-low-latency (~5 ms) bash hot-path live switcher (`dell5323-audio-mode`) using cached PipeWire node ID + `pw-cli set-param` (zero playback interruption) + shared bottom-center floating icon OSD (`dell5323-osd`, `<1 ms` FIFO trigger)
 - [x] **Project C — Three Dedicated Physical Buttons (`dedicated-buttons/`):**
   - Zero-DKMS, Secure-Boot-safe implementation:
     - Button 1 (Settings/Gears): `Quickstart Button 1` (`PNP0C32:00`) → GTK 3/4 Instant Launch mapper (`dell5323-button-config`, `GSK_RENDERER=cairo` fallback safe on Ivy Bridge HD 4000)

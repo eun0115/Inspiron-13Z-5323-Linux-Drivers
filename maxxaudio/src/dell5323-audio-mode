@@ -12,8 +12,8 @@ RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
 STATE_FILE="$USER_DIR/current_mode"
 LOCK_FILE="$RUNTIME_DIR/dell5323-maxxaudio.lock"
 CACHE_FILE="$RUNTIME_DIR/dell5323-maxxaudio.ctrl_id"
-TRAY_PID_FILE="$RUNTIME_DIR/dell5323-maxxaudio-tray.pid"
-TRAY_READY_FILE="$RUNTIME_DIR/dell5323-maxxaudio-tray.ready"
+OSD_FIFO="$RUNTIME_DIR/dell5323-osd.fifo"
+OSD_PID_FILE="$RUNTIME_DIR/dell5323-osd.pid"
 NID_FILE="$RUNTIME_DIR/dell5323-audio-mode.nid"
 SERVICE_NAME="dell5323-maxxaudio.service"
 HW_SINK_NAME="alsa_output.pci-0000_00_1b.0.analog-stereo"
@@ -31,6 +31,18 @@ pretty_name() {
         gaming)    echo "Gaming" ;;
         off)       echo "Off (Bypass)" ;;
         *)         echo "$1" ;;
+    esac
+}
+
+mode_icon() {
+    case "$1" in
+        maxxsense) echo "audio-speakers-symbolic" ;;
+        music)     echo "audio-x-generic-symbolic" ;;
+        movies)    echo "video-display-symbolic" ;;
+        voice)     echo "audio-input-microphone-symbolic" ;;
+        gaming)    echo "input-gaming-symbolic" ;;
+        off)       echo "audio-volume-muted-symbolic" ;;
+        *)         echo "audio-speakers-symbolic" ;;
     esac
 }
 
@@ -60,15 +72,19 @@ preset_payload() {
     esac
 }
 
-# Update top-bar icon instantaneously (<2 ms); only fall back to a 650 ms
-# auto-closing notification if the top-bar tray icon is not active.
-update_indicator_or_osd() {
-    local label="$1"
-    if [ -r "$TRAY_READY_FILE" ] && [ -r "$TRAY_PID_FILE" ]; then
-        local tpid=""
-        read -r tpid < "$TRAY_PID_FILE" || true
-        if [[ "$tpid" =~ ^[0-9]+$ ]] && kill -USR1 "$tpid" 2>/dev/null; then
-            return 0
+# Instant (<1 ms) bottom-center floating Icon OSD popup via dell5323-osd FIFO
+# (same taskbar-free OSD as Project C); falls back to 650 ms CloseNotification if OSD isn't running.
+show_osd_popup() {
+    local mode="$1"
+    local label="$2"
+    local icon
+    icon="$(mode_icon "$mode")"
+
+    if [ -p "$OSD_FIFO" ] && [ -r "$OSD_PID_FILE" ]; then
+        local opid=""
+        read -r opid < "$OSD_PID_FILE" || true
+        if [[ "$opid" =~ ^[0-9]+$ ]] && kill -0 "$opid" 2>/dev/null; then
+            printf '%s|%s|650\n' "$icon" "$label" > "$OSD_FIFO" 2>/dev/null && return 0
         fi
     fi
 
@@ -80,7 +96,7 @@ update_indicator_or_osd() {
         local replace_args=()
         [[ "$prev_id" =~ ^[0-9]+$ ]] && replace_args=(-r "$prev_id")
         nid="$(timeout 1 notify-send -p "${replace_args[@]}" \
-            -a "Dell MaxxAudio" -i audio-speakers \
+            -a "Dell MaxxAudio" -i "$icon" \
             -t 650 -h boolean:transient:true \
             "MaxxAudio Mode" "$label" 2>/dev/null || true)"
         if [[ "$nid" =~ ^[0-9]+$ ]]; then
@@ -247,7 +263,7 @@ apply_mode() {
 
     local label
     label="$(pretty_name "$target")"
-    [ "$quiet" -eq 0 ] && update_indicator_or_osd "$label"
+    [ "$quiet" -eq 0 ] && show_osd_popup "$target" "$label"
 
     if [ "$ok" -ne 1 ]; then
         echo "WARNING: Could not live-update PipeWire node for '$target'. Check: systemctl --user status $SERVICE_NAME" >&2
